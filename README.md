@@ -115,6 +115,21 @@ docker run -p 3000:3000 \
 ```
 This will persist all application data (configuration and history) across container restarts.
 
+## Releasing
+
+Releases are cut from version tags. The `Release` workflow builds multi-arch images (amd64 and arm64), pushes them to GHCR, and creates a GitHub Release.
+
+1. Bump the version and create the tag (for example `1.2.3`):
+   ```bash
+   npm version 1.2.3
+   ```
+   This updates `package.json` and creates the tag `v1.2.3`.
+2. Push the commit and tags:
+   ```bash
+   git push --follow-tags
+   ```
+3. The image is published to `ghcr.io/<owner>/rsswatcher` with the tags `1.2.3`, `1.2`, and `latest`.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
