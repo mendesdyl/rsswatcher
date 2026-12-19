@@ -115,6 +115,26 @@ docker run -p 3000:3000 \
 ```
 This will persist all application data (configuration and history) across container restarts.
 
+## Security / Access Mode
+
+By default RSS Watcher runs in **open mode**: anyone who can reach the port can read and change your configuration. Only use open mode on a network you trust. **Basic auth is the recommended minimum** for anything else.
+
+Enable basic auth with these environment variables (each also accepts a `_FILE` variant that reads the value from a file, e.g. a Docker secret):
+
+| Variable | Description |
+| --- | --- |
+| `RSS_WATCHER_BASIC_AUTH_USER` | Username |
+| `RSS_WATCHER_BASIC_AUTH_PASSWORD_HASH` | bcrypt hash of the password (recommended) |
+| `RSS_WATCHER_BASIC_AUTH_PASSWORD` | Plaintext password (works, but logs a startup warning) |
+
+Set the user plus exactly one of the password or hash. The app refuses to start on partial or ambiguous configuration. Generate a hash with e.g. `npx bcryptjs-cli` or `htpasswd -nbBC 12 "" 'password' | cut -d: -f2`. Basic auth covers the UI and all `/api` routes; repeated failures from one IP (10 in 15 minutes) are rate limited with HTTP 429. Use HTTPS (for example `tailscale serve` or a reverse proxy) so credentials are not sent in clear text.
+
+Other notes:
+
+- `GET /healthz` is unauthenticated and returns `{"ok":true}`; the Docker image uses it for its `HEALTHCHECK`.
+- CORS is disabled (the UI is served same-origin). To allow another origin, set `RSS_WATCHER_CORS_ORIGINS` to a comma-separated list of exact origins. `*` is rejected.
+- The container runs as the non-root `node` user (uid 1000). A bind-mounted data directory must be writable by uid 1000, e.g. `chown -R 1000:1000 ./data`.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
