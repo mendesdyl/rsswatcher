@@ -1,8 +1,8 @@
 import Parser from 'rss-parser';
 import cron from 'node-cron';
-import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
+import { buildNtfyPayload, publishToNtfy } from './ntfy.js';
 import { PostHistoryManager } from './postHistory.js';
 
 export class FeedMonitor {
@@ -154,44 +154,13 @@ export class FeedMonitor {
 
   private async sendNotification(item: FeedItem, matchedKeywords: string[], feedConfig: FeedConfig) {
     const config = this.configManager.getConfig();
-    const settings = feedConfig.notificationSettings;
-    const ntfyTopic = settings.ntfyTopic || config.defaultNtfyTopic;
-    const ntfyUrl = `${config.ntfyServerAddress}/${ntfyTopic}`;
-    
-    // Determine title
-    const title = settings.usePostTitle ? item.title : (settings.customTitle || "");
-    const sanitizedTitle = title.replace(/[^\x20-\x7E]/g, '');
-    
-    // Determine description
-    let description = settings.usePostDescription ? item.description : (settings.customDescription || "");
-    if (settings.appendLink && item.link) {
-      description = `${description}\n\n${item.link}`;
-    }
-    
+    const payload = buildNtfyPayload(item, feedConfig, config.defaultNtfyTopic, matchedKeywords);
+
     try {
-      console.log(`🔔 Sending notification: "${sanitizedTitle}" to ${ntfyUrl}`);
-      const headers: Record<string, string> = {
-        'Title': sanitizedTitle,
-        'Priority': settings.priority,
-      };
-
-      // Add tags if enabled
-      if (settings.includeKeywordTags && matchedKeywords.length > 0) {
-        headers['Tags'] = matchedKeywords.join(',');
-      }
-
-      // Add Open action if enabled
-      if (settings.includeOpenAction && item.link) {
-        headers['Actions'] = `view, Open, ${item.link}`;
-      }
-
-      await fetch(ntfyUrl, {
-        method: 'POST',
-        body: description,
-        headers,
-      });
+      console.log(`🔔 Sending notification: "${payload.title}" to ${config.ntfyServerAddress} (topic ${payload.topic})`);
+      await publishToNtfy(config.ntfyServerAddress, payload);
     } catch (error) {
-      console.error(`❌ Failed to send "${sanitizedTitle}"\n  → Error: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`❌ Failed to send "${payload.title}"\n  → Error: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
