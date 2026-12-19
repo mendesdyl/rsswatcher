@@ -4,6 +4,7 @@ import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
 import { PostHistoryManager } from './postHistory.js';
+import { buildSearchText, getMatchedKeywords, itemMatchesKeywords, getDedupeKey, buildNtfyRequest } from './feedLogic.js';
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -71,14 +72,11 @@ export class FeedMonitor {
       const feed = await this.parser.parseURL(url);
       const newItems = feed.items.filter((item: RssItem) => {
         // Skip already checked posts
-        if (item.guid && this.postHistoryManager.isPostChecked(item.guid)) {
+        const key = getDedupeKey(item);
+        if (key && this.postHistoryManager.isPostChecked(key)) {
           return false;
         }
-        
-        const text = `${item.title || ''} ${item['dc:content'] || ''} ${item.content || ''} ${item.summary || ''} ${item.contentSnippet || ''} ${item['content:encoded'] || ''}`.toLowerCase();
-        return keywords.some(keyword => 
-          text.includes(keyword.toLowerCase())
-        );
+        return itemMatchesKeywords(item, keywords);
       });
 
       const matchingItems = newItems.map((item: RssItem) => ({
@@ -93,9 +91,7 @@ export class FeedMonitor {
 
       const checkedAt = new Date().toISOString();
       for (const item of matchingItems) {
-        const matchedKeywords = keywords.filter(keyword =>
-          `${item.title} ${item.content}`.toLowerCase().includes(keyword.toLowerCase())
-        );
+        const matchedKeywords = getMatchedKeywords(`${item.title} ${item.content}`, keywords);
         
         // Add to history before sending notification
         const historyEntry: FeedHistoryEntry = {
@@ -115,13 +111,11 @@ export class FeedMonitor {
 
       // Track all items in post history
       feed.items.forEach((item: RssItem) => {
-        if (item.guid && !this.postHistoryManager.isPostChecked(item.guid)) {
-          const text = `${item.title || ''} ${item['dc:content'] || ''} ${item.content || ''} ${item.summary || ''} ${item.contentSnippet || ''} ${item['content:encoded'] || ''}`.toLowerCase();
-          const matchedKeywords = keywords.filter(keyword => 
-            text.includes(keyword.toLowerCase())
-          );
+        const key = getDedupeKey(item);
+        if (key && !this.postHistoryManager.isPostChecked(key)) {
+          const matchedKeywords = getMatchedKeywords(buildSearchText(item), keywords);
           this.postHistoryManager.addCheckedPost(
-            item.guid,
+            key,
             url,
             (item.title || '').trim(),
             item.link || '',
@@ -154,37 +148,10 @@ export class FeedMonitor {
 
   private async sendNotification(item: FeedItem, matchedKeywords: string[], feedConfig: FeedConfig) {
     const config = this.configManager.getConfig();
-    const settings = feedConfig.notificationSettings;
-    const ntfyTopic = settings.ntfyTopic || config.defaultNtfyTopic;
-    const ntfyUrl = `${config.ntfyServerAddress}/${ntfyTopic}`;
-    
-    // Determine title
-    const title = settings.usePostTitle ? item.title : (settings.customTitle || "");
-    const sanitizedTitle = title.replace(/[^\x20-\x7E]/g, '');
-    
-    // Determine description
-    let description = settings.usePostDescription ? item.description : (settings.customDescription || "");
-    if (settings.appendLink && item.link) {
-      description = `${description}\n\n${item.link}`;
-    }
+    const { url: ntfyUrl, title: sanitizedTitle, body: description, headers } = buildNtfyRequest(item, matchedKeywords, feedConfig, config);
     
     try {
       console.log(`🔔 Sending notification: "${sanitizedTitle}" to ${ntfyUrl}`);
-      const headers: Record<string, string> = {
-        'Title': sanitizedTitle,
-        'Priority': settings.priority,
-      };
-
-      // Add tags if enabled
-      if (settings.includeKeywordTags && matchedKeywords.length > 0) {
-        headers['Tags'] = matchedKeywords.join(',');
-      }
-
-      // Add Open action if enabled
-      if (settings.includeOpenAction && item.link) {
-        headers['Actions'] = `view, Open, ${item.link}`;
-      }
-
       await fetch(ntfyUrl, {
         method: 'POST',
         body: description,
