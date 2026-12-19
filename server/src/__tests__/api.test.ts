@@ -1,0 +1,53 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+let dataDir: string;
+let stop: () => Promise<void>;
+let app: import('express').Application;
+
+beforeAll(async () => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsswatcher-test-'));
+  process.env.RSS_WATCHER_DATA_DIR = dataDir;
+  // Import after setting the env var: config paths are resolved at module load.
+  const { createApp } = await import('../server.js');
+  const server = createApp();
+  app = server.getApp();
+  stop = () => server.stop() as Promise<void>;
+});
+
+afterAll(async () => {
+  await stop();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+describe('API smoke tests', () => {
+  it('GET /api/config returns the default config', async () => {
+    const res = await request(app).get('/api/config');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      feeds: [],
+      ntfyServerAddress: 'https://ntfy.sh',
+      checkIntervalMinutes: 15,
+      defaultNtfyTopic: 'rss',
+    });
+  });
+
+  it('GET /api/status returns an object', async () => {
+    const res = await request(app).get('/api/status');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({});
+  });
+
+  it('POST /api/config persists and GET returns it', async () => {
+    const config = { feeds: [], ntfyServerAddress: 'https://ntfy.example', checkIntervalMinutes: 5, defaultNtfyTopic: 'x' };
+    const post = await request(app).post('/api/config').send(config);
+    expect(post.status).toBe(200);
+    const get = await request(app).get('/api/config');
+    expect(get.body).toEqual(config);
+    const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
+    expect(onDisk).toEqual(config);
+  });
+});
