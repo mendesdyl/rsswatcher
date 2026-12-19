@@ -4,6 +4,10 @@ import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
 import { PostHistoryManager } from './postHistory.js';
+import { matchKeywords, tagKeywords, decideBaseline } from './feedLogic.js';
+
+const itemText = (item: RssItem): string =>
+  `${item.title || ''} ${item['dc:content'] || ''} ${item.content || ''} ${item.summary || ''} ${item.contentSnippet || ''} ${item['content:encoded'] || ''}`;
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -69,16 +73,36 @@ export class FeedMonitor {
 
     try {
       const feed = await this.parser.parseURL(url);
+
+      // Baseline: first successful fetch of a new feed marks everything Seen, sends nothing.
+      const decision = decideBaseline(
+        url,
+        this.postHistoryManager.getBaselinedFeeds(),
+        this.postHistoryManager.hasHistoryForFeed(url)
+      );
+      if (decision === 'baseline') {
+        feed.items.forEach((item: RssItem) => {
+          if (item.guid && !this.postHistoryManager.isPostChecked(item.guid)) {
+            this.postHistoryManager.addCheckedPost(
+              item.guid, url, (item.title || '').trim(), item.link || '',
+              matchKeywords(itemText(item), keywords), false
+            );
+          }
+        });
+      }
+      this.postHistoryManager.markBaselined(url);
+      if (decision === 'baseline') {
+        this.status[url] = { lastCheck: new Date().toISOString(), isChecking: false };
+        return;
+      }
+
       const newItems = feed.items.filter((item: RssItem) => {
         // Skip already checked posts
         if (item.guid && this.postHistoryManager.isPostChecked(item.guid)) {
           return false;
         }
         
-        const text = `${item.title || ''} ${item['dc:content'] || ''} ${item.content || ''} ${item.summary || ''} ${item.contentSnippet || ''} ${item['content:encoded'] || ''}`.toLowerCase();
-        return keywords.some(keyword => 
-          text.includes(keyword.toLowerCase())
-        );
+        return matchKeywords(itemText(item), keywords).length > 0;
       });
 
       const matchingItems = newItems.map((item: RssItem) => ({
@@ -93,9 +117,7 @@ export class FeedMonitor {
 
       const checkedAt = new Date().toISOString();
       for (const item of matchingItems) {
-        const matchedKeywords = keywords.filter(keyword =>
-          `${item.title} ${item.content}`.toLowerCase().includes(keyword.toLowerCase())
-        );
+        const matchedKeywords = matchKeywords(`${item.title} ${item.content} ${item.description} ${item.summary} ${item.contentSnippet}`, keywords);
         
         // Add to history before sending notification
         const historyEntry: FeedHistoryEntry = {
@@ -116,10 +138,7 @@ export class FeedMonitor {
       // Track all items in post history
       feed.items.forEach((item: RssItem) => {
         if (item.guid && !this.postHistoryManager.isPostChecked(item.guid)) {
-          const text = `${item.title || ''} ${item['dc:content'] || ''} ${item.content || ''} ${item.summary || ''} ${item.contentSnippet || ''} ${item['content:encoded'] || ''}`.toLowerCase();
-          const matchedKeywords = keywords.filter(keyword => 
-            text.includes(keyword.toLowerCase())
-          );
+          const matchedKeywords = matchKeywords(itemText(item), keywords);
           this.postHistoryManager.addCheckedPost(
             item.guid,
             url,
@@ -176,8 +195,8 @@ export class FeedMonitor {
       };
 
       // Add tags if enabled
-      if (settings.includeKeywordTags && matchedKeywords.length > 0) {
-        headers['Tags'] = matchedKeywords.join(',');
+      if (settings.includeKeywordTags && tagKeywords(matchedKeywords).length > 0) {
+        headers['Tags'] = tagKeywords(matchedKeywords).join(',');
       }
 
       // Add Open action if enabled
