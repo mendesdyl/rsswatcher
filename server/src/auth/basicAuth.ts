@@ -86,7 +86,6 @@ export function createBasicAuthMiddleware(
   const now = options.now ?? Date.now;
   const log = options.log ?? ((m: string) => console.warn(m));
   const failures = new Map<string, number[]>();
-  // Dummy hash so a bcrypt compare always runs even when comparing plain passwords' counterpart.
   const hash = config.passwordHash;
 
   const recent = (ip: string): number[] => {
