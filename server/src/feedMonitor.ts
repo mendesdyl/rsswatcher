@@ -4,6 +4,7 @@ import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
 import { PostHistoryManager } from './postHistory.js';
+import { getItemKey } from './feedLogic.js';
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -69,12 +70,19 @@ export class FeedMonitor {
 
     try {
       const feed = await this.parser.parseURL(url);
+      const keysInThisFetch = new Set<string>();
       const newItems = feed.items.filter((item: RssItem) => {
-        // Skip already checked posts
-        if (item.guid && this.postHistoryManager.isPostChecked(item.guid)) {
+        const key = getItemKey(item);
+        if (!key) {
+          console.warn(`⚠️ Skipping item with no guid or link in feed ${url}: "${item.title || ''}"`);
           return false;
         }
-        
+        // Skip already checked posts (and duplicates within this same fetch)
+        if (this.postHistoryManager.isPostChecked(key) || keysInThisFetch.has(key)) {
+          return false;
+        }
+        keysInThisFetch.add(key);
+
         const text = `${item.title || ''} ${item['dc:content'] || ''} ${item.content || ''} ${item.summary || ''} ${item.contentSnippet || ''} ${item['content:encoded'] || ''}`.toLowerCase();
         return keywords.some(keyword => 
           text.includes(keyword.toLowerCase())
@@ -115,13 +123,14 @@ export class FeedMonitor {
 
       // Track all items in post history
       feed.items.forEach((item: RssItem) => {
-        if (item.guid && !this.postHistoryManager.isPostChecked(item.guid)) {
+        const key = getItemKey(item);
+        if (key && !this.postHistoryManager.isPostChecked(key)) {
           const text = `${item.title || ''} ${item['dc:content'] || ''} ${item.content || ''} ${item.summary || ''} ${item.contentSnippet || ''} ${item['content:encoded'] || ''}`.toLowerCase();
-          const matchedKeywords = keywords.filter(keyword => 
+          const matchedKeywords = keywords.filter(keyword =>
             text.includes(keyword.toLowerCase())
           );
           this.postHistoryManager.addCheckedPost(
-            item.guid,
+            key,
             url,
             (item.title || '').trim(),
             item.link || '',
