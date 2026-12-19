@@ -4,6 +4,7 @@ import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
 import { PostHistoryManager } from './postHistory.js';
+import { buildAuthHeader, resolveCredentials } from './ntfyAuth.js';
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -184,6 +185,9 @@ export class FeedMonitor {
       if (settings.includeOpenAction && item.link) {
         headers['Actions'] = `view, Open, ${item.link}`;
       }
+
+      const authHeader = buildAuthHeader(resolveCredentials(config.ntfyAuth, this.configManager.getSecrets()));
+      if (authHeader) headers['Authorization'] = authHeader;
 
       await fetch(ntfyUrl, {
         method: 'POST',

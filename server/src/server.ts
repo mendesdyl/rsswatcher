@@ -6,6 +6,7 @@ import { AppConfig } from './types.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { Socket } from 'net';
+import { applyAuthUpdate, resolveCredentials, toAuthView } from './ntfyAuth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -55,7 +56,8 @@ export class Server {
     this.app.get('/api/config', (_req, res) => {
       try {
         const config = this.configManager.getConfig();
-        res.json(config);
+        const creds = resolveCredentials(config.ntfyAuth, this.configManager.getSecrets());
+        res.json({ ...config, ntfyAuth: toAuthView(creds) });
       } catch (error) {
         console.error('Failed to get configuration:', error);
         res.status(500).json({ error: 'Failed to get configuration' });
@@ -79,7 +81,15 @@ export class Server {
     // Update configuration
     this.app.post('/api/config', async (req, res) => {
       try {
-        const newConfig: AppConfig = req.body;
+        const { ntfyAuth: authUpdate, ...rest } = req.body;
+        const current = this.configManager.getConfig();
+        const creds = resolveCredentials(current.ntfyAuth, this.configManager.getSecrets());
+        const authResult = applyAuthUpdate(authUpdate, current.ntfyAuth, creds.fromEnv);
+        const newConfig: AppConfig = {
+          ...rest,
+          ntfyAuth: authResult ? authResult.settings : current.ntfyAuth,
+        };
+        if (authResult) await this.configManager.updateSecret(authResult.secret);
         await this.configManager.updateConfig(newConfig);
         this.feedMonitor.updateConfig();
         res.json({ success: true });
