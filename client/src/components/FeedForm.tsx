@@ -1,13 +1,15 @@
-import { TextInput, Button, Group, Stack, ActionIcon, MultiSelect } from '@mantine/core';
+import { TextInput, Button, Group, Stack, ActionIcon, MultiSelect, Badge, Text } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { IconTrash, IconBellRinging } from '@tabler/icons-react';
 import { FeedConfig, NotificationSettings } from 'shared/types';
 import { useEffect, useState } from 'react';
 import { NotificationSettingsModal } from './NotificationSettingsModal';
+import { effectiveTopic } from '../effectiveTopic';
 
 interface FeedFormProps {
   initialFeeds: FeedConfig[];
   onSubmit: (feeds: FeedConfig[]) => void;
+  defaultTopic?: string;
 }
 
 const defaultNotificationSettings: NotificationSettings = {
@@ -19,7 +21,7 @@ const defaultNotificationSettings: NotificationSettings = {
   includeOpenAction: true,
 };
 
-export function FeedForm({ initialFeeds, onSubmit }: FeedFormProps) {
+export function FeedForm({ initialFeeds, onSubmit, defaultTopic = '' }: FeedFormProps) {
   const [editingNotificationIndex, setEditingNotificationIndex] = useState<number | null>(null);
 
   const form = useForm({
@@ -88,6 +90,7 @@ export function FeedForm({ initialFeeds, onSubmit }: FeedFormProps) {
               />
               <MultiSelect
                 label="Keywords"
+                description="Empty = never notifies, * = every item"
                 placeholder="Type and press enter to add keywords"
                 style={{ flex: 1 }}
                 data={Array.from(new Set([...feed.keywords]))}
@@ -117,6 +120,16 @@ export function FeedForm({ initialFeeds, onSubmit }: FeedFormProps) {
                   }
                 }}
               />
+              <Stack gap={4} mt={28} align="flex-start">
+                {feed.keywords.length === 0 && (
+                  <Badge color="yellow" variant="light" title="This feed will never send notifications">
+                    No keywords
+                  </Badge>
+                )}
+                <Text size="xs" c="dimmed" title="Effective Topic">
+                  Topic: {effectiveTopic(feed, defaultTopic) || '(none)'}
+                </Text>
+              </Stack>
               <ActionIcon
                 color="blue"
                 mt={28}
