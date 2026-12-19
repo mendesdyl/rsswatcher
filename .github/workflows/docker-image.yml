@@ -3,9 +3,7 @@ name: Docker Image CI
 on:
   push:
     branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
-    
+
 jobs:
 
   build:
@@ -25,6 +23,6 @@ jobs:
     - name: Build and push to Docker Hub
       uses: docker/build-push-action@v5
       with:
-        context:
+        context: .
         push: true
         tags: ablomer/rsswatcher:latest
