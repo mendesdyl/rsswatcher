@@ -13,3 +13,11 @@ export function getItemKey(item: { guid?: string | null; link?: string | null })
   if (link) return link;
   return null;
 }
+
+/**
+ * Trims whitespace and removes trailing slashes from an ntfy server address so
+ * that `${address}/${topic}` builds a valid URL.
+ */
+export function normalizeServerAddress(address: string): string {
+  return address.trim().replace(/\/+$/, '');
+}

@@ -4,7 +4,7 @@ import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
 import { PostHistoryManager } from './postHistory.js';
-import { getItemKey } from './feedLogic.js';
+import { getItemKey, normalizeServerAddress } from './feedLogic.js';
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -165,7 +165,7 @@ export class FeedMonitor {
     const config = this.configManager.getConfig();
     const settings = feedConfig.notificationSettings;
     const ntfyTopic = settings.ntfyTopic || config.defaultNtfyTopic;
-    const ntfyUrl = `${config.ntfyServerAddress}/${ntfyTopic}`;
+    const ntfyUrl = `${normalizeServerAddress(config.ntfyServerAddress)}/${ntfyTopic}`;
     
     // Determine title
     const title = settings.usePostTitle ? item.title : (settings.customTitle || "");
