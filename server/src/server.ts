@@ -6,27 +6,120 @@ import { AppConfig } from './types.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { Socket } from 'net';
+import { resolveAuthConfig, type AuthConfig } from './auth/config.js';
+import { createOidcAuth } from './auth/oidc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+/** Builds the Express app (auth + API routes) without listening. */
+export function createApp(
+  configManager: Pick<ConfigManager, 'getConfig' | 'updateConfig'>,
+  feedMonitor: Pick<FeedMonitor, 'getPostHistoryEntries' | 'updateConfig' | 'getStatus' | 'checkFeeds' | 'sendTestNotification'>,
+  authConfig: AuthConfig = { mode: 'open' }
+): express.Application {
+  const app = express();
+  if (authConfig.trustProxy !== undefined) app.set('trust proxy', authConfig.trustProxy);
+  app.use(express.json());
+  app.use(cors());
+
+  if (authConfig.mode === 'oidc' && authConfig.oidc) {
+    const auth = createOidcAuth(authConfig.oidc);
+    app.use(auth.router);
+    app.use(auth.middleware);
+  } else {
+    app.get('/api/auth/me', (_req, res) => {
+      res.json({ mode: 'open' });
+    });
+  }
+
+    // Get current configuration
+    app.get('/api/config', (_req, res) => {
+      try {
+        const config = configManager.getConfig();
+        res.json(config);
+      } catch (error) {
+        console.error('Failed to get configuration:', error);
+        res.status(500).json({ error: 'Failed to get configuration' });
+      }
+    });
+
+    // Get feed history
+    app.get('/api/history', (_req, res) => {
+      try {
+        const history = {
+          entries: feedMonitor.getPostHistoryEntries(),
+          maxEntries: 1000
+        };
+        res.json(history);
+      } catch (error) {
+        console.error('Failed to get history:', error);
+        res.status(500).json({ error: 'Failed to get history' });
+      }
+    });
+
+    // Update configuration
+    app.post('/api/config', async (req, res) => {
+      try {
+        const newConfig: AppConfig = req.body;
+        await configManager.updateConfig(newConfig);
+        feedMonitor.updateConfig();
+        res.json({ success: true });
+      } catch (error) {
+        console.error('Failed to update configuration:', error);
+        res.status(500).json({ error: 'Failed to update configuration' });
+      }
+    });
+
+    // Get feed status
+    app.get('/api/status', (_req, res) => {
+      try {
+        const status = feedMonitor.getStatus();
+        res.json(status);
+      } catch (error) {
+        console.error('Failed to get status:', error);
+        res.status(500).json({ error: 'Failed to get status' });
+      }
+    });
+
+    // Force check feeds
+    app.post('/api/check', async (_req, res) => {
+      try {
+        await feedMonitor.checkFeeds();
+        res.json({ success: true });
+      } catch (error) {
+        console.error('Failed to check feeds:', error);
+        res.status(500).json({ error: 'Failed to check feeds' });
+      }
+    });
+
+    // Send test notification
+    app.post('/api/test-notification', async (req, res) => {
+      try {
+        await feedMonitor.sendTestNotification(req.body.topic);
+        res.json({ success: true });
+      } catch (error) {
+        console.error('Failed to send test notification:', error);
+        res.status(500).json({ error: 'Failed to send test notification' });
+      }
+    });
+
+  return app;
+}
+
 export class Server {
   private app: express.Application;
+  private authConfig: AuthConfig;
   private configManager: ConfigManager;
   private feedMonitor: FeedMonitor;
   private server?: ReturnType<typeof express.application.listen>;
   private connections: Set<Socket> = new Set();
 
   constructor() {
-    this.app = express();
+    // Resolve Access Mode first so unsafe configurations refuse to start.
+    this.authConfig = resolveAuthConfig();
     this.configManager = new ConfigManager();
     this.feedMonitor = new FeedMonitor(this.configManager);
-    this.setupMiddleware();
-    this.setupRoutes();
-  }
-
-  private setupMiddleware() {
-    this.app.use(express.json());
-    this.app.use(cors());
+    this.app = createApp(this.configManager, this.feedMonitor, this.authConfig);
   }
 
   private async setupVite() {
@@ -48,79 +141,6 @@ export class Server {
         res.sendFile(path.resolve(clientDist, 'index.html'));
       });
     }
-  }
-
-  private setupRoutes() {
-    // Get current configuration
-    this.app.get('/api/config', (_req, res) => {
-      try {
-        const config = this.configManager.getConfig();
-        res.json(config);
-      } catch (error) {
-        console.error('Failed to get configuration:', error);
-        res.status(500).json({ error: 'Failed to get configuration' });
-      }
-    });
-
-    // Get feed history
-    this.app.get('/api/history', (_req, res) => {
-      try {
-        const history = {
-          entries: this.feedMonitor.getPostHistoryEntries(),
-          maxEntries: 1000
-        };
-        res.json(history);
-      } catch (error) {
-        console.error('Failed to get history:', error);
-        res.status(500).json({ error: 'Failed to get history' });
-      }
-    });
-
-    // Update configuration
-    this.app.post('/api/config', async (req, res) => {
-      try {
-        const newConfig: AppConfig = req.body;
-        await this.configManager.updateConfig(newConfig);
-        this.feedMonitor.updateConfig();
-        res.json({ success: true });
-      } catch (error) {
-        console.error('Failed to update configuration:', error);
-        res.status(500).json({ error: 'Failed to update configuration' });
-      }
-    });
-
-    // Get feed status
-    this.app.get('/api/status', (_req, res) => {
-      try {
-        const status = this.feedMonitor.getStatus();
-        res.json(status);
-      } catch (error) {
-        console.error('Failed to get status:', error);
-        res.status(500).json({ error: 'Failed to get status' });
-      }
-    });
-
-    // Force check feeds
-    this.app.post('/api/check', async (_req, res) => {
-      try {
-        await this.feedMonitor.checkFeeds();
-        res.json({ success: true });
-      } catch (error) {
-        console.error('Failed to check feeds:', error);
-        res.status(500).json({ error: 'Failed to check feeds' });
-      }
-    });
-
-    // Send test notification
-    this.app.post('/api/test-notification', async (req, res) => {
-      try {
-        await this.feedMonitor.sendTestNotification(req.body.topic);
-        res.json({ success: true });
-      } catch (error) {
-        console.error('Failed to send test notification:', error);
-        res.status(500).json({ error: 'Failed to send test notification' });
-      }
-    });
   }
 
   public async start(port: number = 3000) {

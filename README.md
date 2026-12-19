@@ -122,3 +122,24 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 ## License
 
 This project is licensed under the MIT License (see the [LICENSE](LICENSE) file for details).
+
+## OIDC (e.g. Authentik)
+
+By default the UI and API are open (fine on a trusted network). To require sign-in through an OpenID Connect provider, set:
+
+| Variable | Description |
+| --- | --- |
+| `RSS_WATCHER_OIDC_ISSUER_URL` | Issuer URL, e.g. `https://auth.example.com/application/o/rsswatcher/` |
+| `RSS_WATCHER_OIDC_CLIENT_ID` / `RSS_WATCHER_OIDC_CLIENT_SECRET` | Client credentials (`_FILE` variant supported for the secret) |
+| `RSS_WATCHER_OIDC_PUBLIC_URL` | Public URL of this app, e.g. `https://rss.example.com` |
+| `RSS_WATCHER_SESSION_SECRET` | At least 32 random characters (`_FILE` supported); encrypts session cookies |
+| `RSS_WATCHER_OIDC_SCOPES` | Default `openid profile email` |
+| `RSS_WATCHER_OIDC_GROUPS_CLAIM` | Default `groups` |
+| `RSS_WATCHER_OIDC_ALLOWED_GROUPS` | Comma-separated groups allowed in |
+| `RSS_WATCHER_OIDC_ALLOWED_EMAILS` | Comma-separated emails allowed in (case-insensitive, must not be marked unverified) |
+| `RSS_WATCHER_OIDC_ALLOW_ANY` | `true` to allow every user the provider authenticates |
+| `RSS_WATCHER_TRUST_PROXY` | Express `trust proxy` setting (e.g. `1`) when behind a reverse proxy |
+
+At least one allowlist (groups or emails) is required unless `RSS_WATCHER_OIDC_ALLOW_ANY=true`. The app refuses to start if OIDC is partially configured, the session secret is missing or short, or basic auth (`RSS_WATCHER_BASIC_AUTH_USER`) is also set.
+
+In Authentik, create an OAuth2/OpenID provider with the redirect URI `<PUBLIC_URL>/auth/callback`. The `groups` claim is included when the `profile` scope is selected in the provider's scope mappings. Sessions are encrypted cookies (no server-side store) that last 12 hours; logout is a POST to `/auth/logout`. Use HTTPS for the public URL so cookies are marked `Secure`.
