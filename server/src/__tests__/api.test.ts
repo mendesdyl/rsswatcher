@@ -12,8 +12,8 @@ beforeAll(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rsswatcher-test-'));
   process.env.RSS_WATCHER_DATA_DIR = dataDir;
   // Import after setting the env var: config paths are resolved at module load.
-  const { createApp } = await import('../server.js');
-  const server = createApp();
+  const { createServer } = await import('../server.js');
+  const server = createServer();
   app = server.getApp();
   stop = () => server.stop() as Promise<void>;
 });

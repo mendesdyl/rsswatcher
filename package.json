@@ -19,6 +19,7 @@
     "@mantine/form": "^7.4.1",
     "@mantine/hooks": "^7.4.1",
     "@tabler/icons-react": "^3.28.1",
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.18.2",
