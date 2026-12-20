@@ -135,6 +135,21 @@ Other notes:
 - CORS is disabled (the UI is served same-origin). To allow another origin, set `RSS_WATCHER_CORS_ORIGINS` to a comma-separated list of exact origins. `*` is rejected.
 - The container runs as the non-root `node` user (uid 1000). A bind-mounted data directory must be writable by uid 1000, e.g. `chown -R 1000:1000 ./data`.
 
+## Releasing
+
+Releases are cut from version tags. The `Release` workflow builds multi-arch images (amd64 and arm64), pushes them to GHCR, and creates a GitHub Release.
+
+1. Bump the version and create the tag (for example `1.2.3`):
+   ```bash
+   npm version 1.2.3
+   ```
+   This updates `package.json` and creates the tag `v1.2.3`.
+2. Push the commit and tags:
+   ```bash
+   git push --follow-tags
+   ```
+3. The image is published to `ghcr.io/<owner>/rsswatcher` with the tags `1.2.3`, `1.2`, and `latest`.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
