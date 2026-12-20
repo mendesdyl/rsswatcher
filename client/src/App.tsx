@@ -19,6 +19,20 @@ export default function App() {
   });
   const [status, setStatus] = useState<Record<string, FeedStatusType>>({});
   const [loading, setLoading] = useState(true);
+  const [authUser, setAuthUser] = useState<{ name?: string; email?: string } | null>(null);
+  const [oidcMode, setOidcMode] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/auth/me')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.mode === 'oidc') {
+          setOidcMode(true);
+          setAuthUser(data.user ?? null);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchConfig = async () => {
     try {
@@ -95,7 +109,16 @@ export default function App() {
       <LoadingOverlay visible={loading} />
       <Group justify="space-between" mb="xl">
         <Title order={1}>RSS Feed Monitor</Title>
-        <Button onClick={handleCheckNow} loading={loading}>Check Now</Button>
+        <Group>
+          <Button onClick={handleCheckNow} loading={loading}>Check Now</Button>
+          {oidcMode && (
+            <form method="POST" action="/auth/logout">
+              <Button type="submit" variant="default" title={authUser?.email ?? authUser?.name}>
+                Logout
+              </Button>
+            </form>
+          )}
+        </Group>
       </Group>
 
       <Tabs defaultValue="feeds">

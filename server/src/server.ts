@@ -14,12 +14,17 @@ import {
   parseCorsOrigins,
   resolveAccessMode,
 } from './auth/basicAuth.js';
+import { resolveAuthConfig } from './auth/config.js';
+import { createOidcAuth } from './auth/oidc.js';
+import type { OidcProvider } from './auth/provider.js';
 
 type Env = Record<string, string | undefined>;
 
 export interface AppDeps {
   configManager: ConfigManager;
   feedMonitor: FeedMonitor;
+  /** Test seam: inject an OIDC provider instead of discovering one from the issuer. */
+  oidcProvider?: OidcProvider;
 }
 
 /**
@@ -31,7 +36,9 @@ export interface AppDeps {
 export function createApp(deps: AppDeps, env: Env = process.env): express.Application {
   const { configManager, feedMonitor } = deps;
   const app = express();
-  const mode = resolveAccessMode(env);
+  const mode = resolveAccessMode(env); // throws if basic auth and OIDC are both configured
+  const authConfig = resolveAuthConfig(env);
+  if (authConfig.trustProxy !== undefined) app.set('trust proxy', authConfig.trustProxy);
 
   // Unauthenticated health check: GET only, exact path, no info disclosed.
   app.get('/healthz', (_req, res) => {
@@ -53,7 +60,15 @@ export function createApp(deps: AppDeps, env: Env = process.env): express.Applic
     }
     app.use(createBasicAuthMiddleware(config));
   }
-  // Future: mode === 'oidc' installs the OIDC session middleware here.
+  if (mode === 'oidc' && authConfig.oidc) {
+    const auth = createOidcAuth(authConfig.oidc, deps.oidcProvider);
+    app.use(auth.router);
+    app.use(auth.middleware);
+  } else {
+    app.get('/api/auth/me', (_req, res) => {
+      res.json({ mode });
+    });
+  }
 
   app.use(express.json());
   registerApiRoutes(app, configManager, feedMonitor);

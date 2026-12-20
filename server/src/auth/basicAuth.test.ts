@@ -142,3 +142,33 @@ describe('readEnvSecret', () => {
     expect(() => readEnvSecret('X', { X: 'v', X_FILE: f })).toThrow();
   });
 });
+
+describe('access mode selection', () => {
+  const oidcEnv = {
+    RSS_WATCHER_OIDC_ISSUER_URL: 'https://idp.example',
+    RSS_WATCHER_OIDC_CLIENT_ID: 'id',
+    RSS_WATCHER_OIDC_CLIENT_SECRET: 'secret',
+    RSS_WATCHER_OIDC_PUBLIC_URL: 'https://rss.example',
+    RSS_WATCHER_OIDC_ALLOWED_EMAILS: 'me@example.com',
+    RSS_WATCHER_SESSION_SECRET: 'x'.repeat(40),
+  };
+
+  it('resolves open, basic and oidc', () => {
+    expect(resolveAccessMode({})).toBe('open');
+    expect(resolveAccessMode({ RSS_WATCHER_BASIC_AUTH_USER: 'a' })).toBe('basic');
+    expect(resolveAccessMode(oidcEnv)).toBe('oidc');
+  });
+
+  it('refuses to start when both basic auth and OIDC are configured', () => {
+    const env = { ...oidcEnv, RSS_WATCHER_BASIC_AUTH_USER: 'a', RSS_WATCHER_BASIC_AUTH_PASSWORD: 'p' };
+    expect(() => createApp(deps, env)).toThrow(/exactly one Access Mode/);
+  });
+
+  it('keeps /healthz unauthenticated in basic mode and reports the mode on /api/auth/me', async () => {
+    const env = { RSS_WATCHER_BASIC_AUTH_USER: 'a', RSS_WATCHER_BASIC_AUTH_PASSWORD: 'p' };
+    const app = createApp(deps, env);
+    expect((await request(app).get('/healthz')).body).toEqual({ ok: true });
+    const me = await request(app).get('/api/auth/me').set('Authorization', basic('a', 'p'));
+    expect(me.body).toEqual({ mode: 'basic' });
+  });
+});

@@ -2,10 +2,11 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { readEnvSecret } from '../env.js';
+import { hasBasicAuthConfig, resolveAuthConfig } from './config.js';
 
 type Env = Record<string, string | undefined>;
 
-export type AccessMode = 'open' | 'basic';
+export type AccessMode = 'open' | 'basic' | 'oidc';
 
 export interface BasicAuthConfig {
   user: string;
@@ -13,24 +14,14 @@ export interface BasicAuthConfig {
   passwordHash?: string;
 }
 
-const BASIC_VARS = [
-  'RSS_WATCHER_BASIC_AUTH_USER',
-  'RSS_WATCHER_BASIC_AUTH_PASSWORD',
-  'RSS_WATCHER_BASIC_AUTH_PASSWORD_HASH',
-];
-
-function isSet(env: Env, name: string): boolean {
-  return [env[name], env[`${name}_FILE`]].some((v) => v !== undefined && v !== '');
-}
-
 /**
- * Decide the Access Mode from the environment. Refuses ambiguous config by throwing.
- * OIDC (a later PR) hooks in here: if OIDC vars are set together with basic auth vars,
- * throw; if only OIDC vars are set, return 'oidc'.
+ * Decide the Access Mode from the environment: open (default), basic, or oidc.
+ * Refuses ambiguous config (basic and OIDC both configured) by throwing.
  */
 export function resolveAccessMode(env: Env = process.env): AccessMode {
-  const any = BASIC_VARS.some((n) => isSet(env, n));
-  return any ? 'basic' : 'open';
+  // resolveAuthConfig throws when both basic auth and OIDC are configured.
+  if (resolveAuthConfig(env).mode === 'oidc') return 'oidc';
+  return hasBasicAuthConfig(env) ? 'basic' : 'open';
 }
 
 export function loadBasicAuthConfig(env: Env = process.env): BasicAuthConfig {
