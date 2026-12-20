@@ -3,7 +3,6 @@ import {
   buildSearchText,
   getMatchedKeywords,
   itemMatchesKeywords,
-  getDedupeKey,
   buildNtfyRequest,
 } from '../feedLogic.js';
 import type { FeedConfig, FeedItem, RssItem } from '../types.js';
@@ -54,15 +53,6 @@ describe('keyword matching', () => {
 
   it('returns the matched keywords', () => {
     expect(getMatchedKeywords('Foo and BAR', ['foo', 'bar', 'baz'])).toEqual(['foo', 'bar']);
-  });
-});
-
-describe('dedupe key', () => {
-  it('is the guid', () => {
-    expect(getDedupeKey({ guid: 'abc', link: 'x' })).toBe('abc');
-  });
-  it('is undefined without a guid (current behavior)', () => {
-    expect(getDedupeKey({ link: 'x' })).toBeUndefined();
   });
 });
 

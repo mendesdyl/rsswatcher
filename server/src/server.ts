@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { ConfigManager } from './config.js';
 import { FeedMonitor } from './feedMonitor.js';
+import { validateAppConfig } from './configValidation.js';
 import { AppConfig } from './types.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -83,6 +84,11 @@ export class Server {
 
     // Update configuration
     this.app.post('/api/config', async (req, res) => {
+      const errors = validateAppConfig(req.body);
+      if (errors.length > 0) {
+        res.status(400).json({ error: `Invalid configuration: ${errors.join('; ')}`, details: errors });
+        return;
+      }
       try {
         const newConfig: AppConfig = req.body;
         await this.configManager.updateConfig(newConfig);

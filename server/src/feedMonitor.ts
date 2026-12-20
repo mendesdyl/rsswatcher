@@ -4,7 +4,7 @@ import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
 import { PostHistoryManager } from './postHistory.js';
-import { buildSearchText, getMatchedKeywords, itemMatchesKeywords, getDedupeKey, buildNtfyRequest } from './feedLogic.js';
+import { buildSearchText, getMatchedKeywords, itemMatchesKeywords, getItemKey, buildNtfyRequest } from './feedLogic.js';
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -70,12 +70,18 @@ export class FeedMonitor {
 
     try {
       const feed = await this.parser.parseURL(url);
+      const keysInThisFetch = new Set<string>();
       const newItems = feed.items.filter((item: RssItem) => {
-        // Skip already checked posts
-        const key = getDedupeKey(item);
-        if (key && this.postHistoryManager.isPostChecked(key)) {
+        const key = getItemKey(item);
+        if (!key) {
+          console.warn(`⚠️ Skipping item with no guid or link in feed ${url}: "${item.title || ''}"`);
           return false;
         }
+        // Skip already checked posts (and duplicates within this same fetch)
+        if (this.postHistoryManager.isPostChecked(key) || keysInThisFetch.has(key)) {
+          return false;
+        }
+        keysInThisFetch.add(key);
         return itemMatchesKeywords(item, keywords);
       });
 
@@ -111,7 +117,7 @@ export class FeedMonitor {
 
       // Track all items in post history
       feed.items.forEach((item: RssItem) => {
-        const key = getDedupeKey(item);
+        const key = getItemKey(item);
         if (key && !this.postHistoryManager.isPostChecked(key)) {
           const matchedKeywords = getMatchedKeywords(buildSearchText(item), keywords);
           this.postHistoryManager.addCheckedPost(
