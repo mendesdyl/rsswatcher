@@ -24,6 +24,11 @@ export class Server {
     this.setupRoutes();
   }
 
+  /** The Express app, usable without listening (e.g. with supertest). */
+  public getApp(): express.Application {
+    return this.app;
+  }
+
   private setupMiddleware() {
     this.app.use(express.json());
     this.app.use(cors());
@@ -167,3 +172,8 @@ Monitoring your feeds! 📰
     }
   }
 } 
+
+/** Creates the server (app + feed monitor) without listening on a port. */
+export function createApp(): Server {
+  return new Server();
+}

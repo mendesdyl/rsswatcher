@@ -5,7 +5,7 @@ import { FeedHistory as FeedHistoryType, FeedHistoryEntry } from '../server/type
 
 export function FeedHistory() {
   const [history, setHistory] = useState<FeedHistoryType>({ entries: [], maxEntries: 1000 });
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   const fetchHistory = async () => {
     try {
