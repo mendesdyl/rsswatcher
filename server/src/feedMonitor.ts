@@ -1,10 +1,10 @@
 import Parser from 'rss-parser';
 import cron from 'node-cron';
-import fetch from 'node-fetch';
 import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
 import { ConfigManager } from './config.js';
+import { buildNtfyPayload, publishToNtfy } from './ntfy.js';
 import { PostHistoryManager } from './postHistory.js';
-import { buildSearchText, getMatchedKeywords, itemMatchesKeywords, getItemKey, buildNtfyRequest } from './feedLogic.js';
+import { buildSearchText, getMatchedKeywords, itemMatchesKeywords, getItemKey } from './feedLogic.js';
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -154,17 +154,13 @@ export class FeedMonitor {
 
   private async sendNotification(item: FeedItem, matchedKeywords: string[], feedConfig: FeedConfig) {
     const config = this.configManager.getConfig();
-    const { url: ntfyUrl, title: sanitizedTitle, body: description, headers } = buildNtfyRequest(item, matchedKeywords, feedConfig, config);
-    
+    const payload = buildNtfyPayload(item, feedConfig, config.defaultNtfyTopic, matchedKeywords);
+
     try {
-      console.log(`🔔 Sending notification: "${sanitizedTitle}" to ${ntfyUrl}`);
-      await fetch(ntfyUrl, {
-        method: 'POST',
-        body: description,
-        headers,
-      });
+      console.log(`🔔 Sending notification: "${payload.title}" to ${config.ntfyServerAddress} (topic ${payload.topic})`);
+      await publishToNtfy(config.ntfyServerAddress, payload);
     } catch (error) {
-      console.error(`❌ Failed to send "${sanitizedTitle}"\n  → Error: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`❌ Failed to send "${payload.title}"\n  → Error: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
