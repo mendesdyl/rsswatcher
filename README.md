@@ -67,7 +67,8 @@ All configuration is managed through the web interface:
 
 ### Feed Management
 - Add, edit, or remove RSS feeds through the "Feeds" tab
-- Set keywords for each feed to monitor
+- Set keywords for each feed to monitor (an empty list never notifies; the single keyword `*` matches every item)
+  - The first successful fetch of a newly added feed only marks existing items as seen (baseline); it sends no notifications
 - Configure notification settings for each feed:
   - Set ntfy topic for notifications
   - Choose between post title or custom title
@@ -80,6 +81,7 @@ All configuration is managed through the web interface:
 
 ### Settings
 - Configure ntfy.sh notification settings in the "Settings" tab
+  - ntfy credentials (bearer token, or username and password) are stored write-only in `secrets.json` and never returned by the API. They can instead be set with `RSS_WATCHER_NTFY_TOKEN`, or `RSS_WATCHER_NTFY_USERNAME` and `RSS_WATCHER_NTFY_PASSWORD` (each also accepts a `_FILE` variant); environment values win and make the UI field read-only
   - Configure ntfy server address (defaults to https://ntfy.sh)
   - Adjust feed check interval
 
@@ -117,7 +119,9 @@ This will persist all application data (configuration and history) across contai
 
 ## Security / Access Mode
 
-By default RSS Watcher runs in **open mode**: anyone who can reach the port can read and change your configuration. Only use open mode on a network you trust. **Basic auth is the recommended minimum** for anything else.
+By default RSS Watcher runs in **open mode**: anyone who can reach the port can read and change your configuration. Only use open mode on a network you trust. **Basic auth is the recommended minimum** for anything else; OIDC is for users with an identity provider. Exactly one Access Mode is active at a time.
+
+### Basic auth
 
 Enable basic auth with these environment variables (each also accepts a `_FILE` variant that reads the value from a file, e.g. a Docker secret):
 
@@ -129,10 +133,32 @@ Enable basic auth with these environment variables (each also accepts a `_FILE` 
 
 Set the user plus exactly one of the password or hash. The app refuses to start on partial or ambiguous configuration. Generate a hash with e.g. `npx bcryptjs-cli` or `htpasswd -nbBC 12 "" 'password' | cut -d: -f2`. Basic auth covers the UI and all `/api` routes; repeated failures from one IP (10 in 15 minutes) are rate limited with HTTP 429. Use HTTPS (for example `tailscale serve` or a reverse proxy) so credentials are not sent in clear text.
 
-Other notes:
+### OIDC (e.g. Authentik)
+
+To require sign-in through an OpenID Connect provider instead of basic auth, set:
+
+| Variable | Description |
+| --- | --- |
+| `RSS_WATCHER_OIDC_ISSUER_URL` | Issuer URL, e.g. `https://auth.example.com/application/o/rsswatcher/` |
+| `RSS_WATCHER_OIDC_CLIENT_ID` / `RSS_WATCHER_OIDC_CLIENT_SECRET` | Client credentials (`_FILE` variant supported for the secret) |
+| `RSS_WATCHER_OIDC_PUBLIC_URL` | Public URL of this app, e.g. `https://rss.example.com` |
+| `RSS_WATCHER_SESSION_SECRET` | At least 32 random characters (`_FILE` supported); encrypts session cookies |
+| `RSS_WATCHER_OIDC_SCOPES` | Default `openid profile email` |
+| `RSS_WATCHER_OIDC_GROUPS_CLAIM` | Default `groups` |
+| `RSS_WATCHER_OIDC_ALLOWED_GROUPS` | Comma-separated groups allowed in |
+| `RSS_WATCHER_OIDC_ALLOWED_EMAILS` | Comma-separated emails allowed in (case-insensitive, must not be marked unverified) |
+| `RSS_WATCHER_OIDC_ALLOW_ANY` | `true` to allow every user the provider authenticates |
+| `RSS_WATCHER_TRUST_PROXY` | Express `trust proxy` setting (e.g. `1`) when behind a reverse proxy |
+
+At least one allowlist (groups or emails) is required unless `RSS_WATCHER_OIDC_ALLOW_ANY=true`. The app refuses to start if OIDC is partially configured, the session secret is missing or short, or basic auth (`RSS_WATCHER_BASIC_AUTH_USER`) is also set.
+
+In Authentik, create an OAuth2/OpenID provider with the redirect URI `<PUBLIC_URL>/auth/callback`. The `groups` claim is included when the `profile` scope is selected in the provider's scope mappings. Sessions are encrypted cookies (no server-side store) that last 12 hours; logout is a POST to `/auth/logout`. Use HTTPS for the public URL so cookies are marked `Secure`. Only one Access Mode can be active: configuring both basic auth and OIDC is an error.
+
+### Other notes
 
 - `GET /healthz` is unauthenticated and returns `{"ok":true}`; the Docker image uses it for its `HEALTHCHECK`.
 - CORS is disabled (the UI is served same-origin). To allow another origin, set `RSS_WATCHER_CORS_ORIGINS` to a comma-separated list of exact origins. `*` is rejected.
+- For HTTPS on a tailnet use `tailscale serve`, and consider publishing the Docker port on the Tailscale IP only (`-p 100.x.y.z:3000:3000`).
 - The container runs as the non-root `node` user (uid 1000). A bind-mounted data directory must be writable by uid 1000, e.g. `chown -R 1000:1000 ./data`.
 
 ## Releasing
@@ -157,24 +183,3 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 ## License
 
 This project is licensed under the MIT License (see the [LICENSE](LICENSE) file for details).
-
-## OIDC (e.g. Authentik)
-
-By default the UI and API are open (fine on a trusted network). To require sign-in through an OpenID Connect provider, set:
-
-| Variable | Description |
-| --- | --- |
-| `RSS_WATCHER_OIDC_ISSUER_URL` | Issuer URL, e.g. `https://auth.example.com/application/o/rsswatcher/` |
-| `RSS_WATCHER_OIDC_CLIENT_ID` / `RSS_WATCHER_OIDC_CLIENT_SECRET` | Client credentials (`_FILE` variant supported for the secret) |
-| `RSS_WATCHER_OIDC_PUBLIC_URL` | Public URL of this app, e.g. `https://rss.example.com` |
-| `RSS_WATCHER_SESSION_SECRET` | At least 32 random characters (`_FILE` supported); encrypts session cookies |
-| `RSS_WATCHER_OIDC_SCOPES` | Default `openid profile email` |
-| `RSS_WATCHER_OIDC_GROUPS_CLAIM` | Default `groups` |
-| `RSS_WATCHER_OIDC_ALLOWED_GROUPS` | Comma-separated groups allowed in |
-| `RSS_WATCHER_OIDC_ALLOWED_EMAILS` | Comma-separated emails allowed in (case-insensitive, must not be marked unverified) |
-| `RSS_WATCHER_OIDC_ALLOW_ANY` | `true` to allow every user the provider authenticates |
-| `RSS_WATCHER_TRUST_PROXY` | Express `trust proxy` setting (e.g. `1`) when behind a reverse proxy |
-
-At least one allowlist (groups or emails) is required unless `RSS_WATCHER_OIDC_ALLOW_ANY=true`. The app refuses to start if OIDC is partially configured, the session secret is missing or short, or basic auth (`RSS_WATCHER_BASIC_AUTH_USER`) is also set.
-
-In Authentik, create an OAuth2/OpenID provider with the redirect URI `<PUBLIC_URL>/auth/callback`. The `groups` claim is included when the `profile` scope is selected in the provider's scope mappings. Sessions are encrypted cookies (no server-side store) that last 12 hours; logout is a POST to `/auth/logout`. Use HTTPS for the public URL so cookies are marked `Secure`.
