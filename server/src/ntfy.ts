@@ -1,4 +1,5 @@
 import fetch from 'node-fetch';
+import { normalizeServerAddress } from './feedLogic.js';
 import { FeedConfig, FeedItem, NtfyPriority } from './types.js';
 
 export interface NtfyAction {
@@ -57,13 +58,19 @@ export function buildNtfyPayload(
 }
 
 export function ntfyPublishUrl(serverAddress: string): string {
-  return serverAddress.replace(/\/+$/, '') + '/';
+  return normalizeServerAddress(serverAddress) + '/';
 }
 
-export async function publishToNtfy(serverAddress: string, payload: NtfyPayload): Promise<void> {
+export async function publishToNtfy(
+  serverAddress: string,
+  payload: NtfyPayload,
+  authHeader?: string
+): Promise<void> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (authHeader) headers['Authorization'] = authHeader;
   const response = await fetch(ntfyPublishUrl(serverAddress), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   });
   if (!response.ok) {

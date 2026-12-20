@@ -5,6 +5,7 @@ import { ConfigManager } from './config.js';
 import { buildNtfyPayload, publishToNtfy } from './ntfy.js';
 import { PostHistoryManager } from './postHistory.js';
 import { buildSearchText, getMatchedKeywords, itemMatchesKeywords, getItemKey } from './feedLogic.js';
+import { buildAuthHeader, resolveCredentials } from './ntfyAuth.js';
 
 export class FeedMonitor {
   private parser: Parser<object, RssItemCustomFields>;
@@ -158,7 +159,8 @@ export class FeedMonitor {
 
     try {
       console.log(`🔔 Sending notification: "${payload.title}" to ${config.ntfyServerAddress} (topic ${payload.topic})`);
-      await publishToNtfy(config.ntfyServerAddress, payload);
+      const authHeader = buildAuthHeader(resolveCredentials(config.ntfyAuth, this.configManager.getSecrets()));
+      await publishToNtfy(config.ntfyServerAddress, payload, authHeader);
     } catch (error) {
       console.error(`❌ Failed to send "${payload.title}"\n  → Error: ${error instanceof Error ? error.message : String(error)}`);
     }

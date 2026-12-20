@@ -2,8 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import { AppConfig } from './types.js';
 import { DEFAULT_DATA_DIR } from './constants.js';
+import { writeFileAtomic } from './atomicWrite.js';
+import { readSecrets, writeSecrets, Secrets } from './secrets.js';
 
-const DATA_DIR = process.env.RSS_WATCHER_DATA_DIR || DEFAULT_DATA_DIR;
+export const DATA_DIR = process.env.RSS_WATCHER_DATA_DIR || DEFAULT_DATA_DIR;
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 
 const DEFAULT_CONFIG: AppConfig = {
@@ -41,10 +43,24 @@ export class ConfigManager {
     return { ...this.config };
   }
 
+  public getSecrets(): Secrets {
+    return readSecrets(DATA_DIR);
+  }
+
+  /** secret: undefined = keep, '' = clear, otherwise replace. */
+  public async updateSecret(secret: string | undefined): Promise<void> {
+    if (secret === undefined) return;
+    try {
+      await writeSecrets(DATA_DIR, secret === '' ? {} : { ntfySecret: secret });
+    } catch {
+      throw new Error('Failed to save credentials');
+    }
+  }
+
   public async updateConfig(newConfig: AppConfig): Promise<void> {
     this.config = newConfig;
     try {
-      await fs.promises.writeFile(CONFIG_FILE, JSON.stringify(newConfig, null, 2));
+      await writeFileAtomic(CONFIG_FILE, JSON.stringify(newConfig, null, 2));
     } catch (error) {
       console.error('Error saving config:', error);
       throw new Error('Failed to save configuration');

@@ -46,8 +46,9 @@ describe('API smoke tests', () => {
     const post = await request(app).post('/api/config').send(config);
     expect(post.status).toBe(200);
     const get = await request(app).get('/api/config');
-    expect(get.body).toEqual(config);
+    expect(get.body).toMatchObject(config);
+    expect(get.body.ntfyAuth).toEqual({ type: 'none', username: '', secretSet: false, fromEnv: false });
     const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
-    expect(onDisk).toEqual(config);
+    expect(onDisk).toMatchObject(config);
   });
 });

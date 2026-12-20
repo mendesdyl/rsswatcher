@@ -1,4 +1,5 @@
-import { TextInput, NumberInput, Button, Stack, Group, Paper, Text } from '@mantine/core';
+import { TextInput, NumberInput, Button, Stack, Group, Paper, Text, Select, PasswordInput } from '@mantine/core';
+import type { NtfyAuthType, NtfyAuthUpdate, NtfyAuthView } from '../../../shared/types';
 import { useForm } from '@mantine/form';
 import { useEffect } from 'react';
 
@@ -6,13 +7,15 @@ interface SettingsFormProps {
   initialNtfyServerAddress: string;
   initialCheckInterval: number;
   initialDefaultNtfyTopic: string;
-  onSubmit: (ntfyServerAddress: string, checkInterval: number, defaultNtfyTopic: string) => void;
+  initialNtfyAuth: NtfyAuthView;
+  onSubmit: (ntfyServerAddress: string, checkInterval: number, defaultNtfyTopic: string, ntfyAuth: NtfyAuthUpdate) => void;
 }
 
 export function SettingsForm({
   initialNtfyServerAddress,
   initialCheckInterval,
   initialDefaultNtfyTopic,
+  initialNtfyAuth,
   onSubmit,
 }: SettingsFormProps) {
   const form = useForm({
@@ -20,6 +23,9 @@ export function SettingsForm({
       ntfyServerAddress: initialNtfyServerAddress,
       checkInterval: initialCheckInterval,
       defaultNtfyTopic: initialDefaultNtfyTopic,
+      authType: initialNtfyAuth.type as NtfyAuthType,
+      authUsername: initialNtfyAuth.username,
+      authSecret: '',
     },
     validate: {
       ntfyServerAddress: (value) =>
@@ -36,11 +42,22 @@ export function SettingsForm({
       ntfyServerAddress: initialNtfyServerAddress,
       checkInterval: initialCheckInterval,
       defaultNtfyTopic: initialDefaultNtfyTopic,
+      authType: initialNtfyAuth.type,
+      authUsername: initialNtfyAuth.username,
+      authSecret: '',
     });
-  }, [initialNtfyServerAddress, initialCheckInterval, initialDefaultNtfyTopic]);
+  }, [initialNtfyServerAddress, initialCheckInterval, initialDefaultNtfyTopic, initialNtfyAuth]);
+
+  const fromEnv = initialNtfyAuth.fromEnv;
+  const envNote = 'set via environment';
 
   return (
-    <form onSubmit={form.onSubmit((values) => onSubmit(values.ntfyServerAddress, values.checkInterval, values.defaultNtfyTopic))}>
+    <form onSubmit={form.onSubmit((values) => {
+      const ntfyAuth: NtfyAuthUpdate = { type: values.authType, username: values.authUsername };
+      // Absent secret = keep the saved one.
+      if (values.authSecret !== '') ntfyAuth.secret = values.authSecret;
+      onSubmit(values.ntfyServerAddress, values.checkInterval, values.defaultNtfyTopic, ntfyAuth);
+    })}>
       <Stack>
         {/* Notification Settings Section */}
         <Paper withBorder p="md">
@@ -59,6 +76,35 @@ export function SettingsForm({
               required
               {...form.getInputProps('defaultNtfyTopic')}
             />
+            <Select
+              label="Authentication"
+              description={fromEnv ? envNote : 'How to authenticate when publishing to a protected ntfy server'}
+              data={[
+                { value: 'none', label: 'None' },
+                { value: 'token', label: 'Token' },
+                { value: 'basic', label: 'Username + password' },
+              ]}
+              allowDeselect={false}
+              disabled={fromEnv}
+              {...form.getInputProps('authType')}
+            />
+            {form.values.authType === 'basic' && (
+              <TextInput
+                label="Username"
+                description={fromEnv ? envNote : undefined}
+                readOnly={fromEnv}
+                {...form.getInputProps('authUsername')}
+              />
+            )}
+            {form.values.authType !== 'none' && (
+              <PasswordInput
+                label={form.values.authType === 'token' ? 'Access token' : 'Password'}
+                description={fromEnv ? envNote : 'Write-only. Leave blank to keep the saved value.'}
+                placeholder={initialNtfyAuth.secretSet ? '•••• saved' : ''}
+                readOnly={fromEnv}
+                {...form.getInputProps('authSecret')}
+              />
+            )}
           </Stack>
         </Paper>
 

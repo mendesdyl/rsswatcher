@@ -2,14 +2,16 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { SettingsForm } from '../SettingsForm';
+import type { NtfyAuthView } from '../../../../shared/types';
 
-function renderForm(onSubmit = vi.fn()) {
+function renderForm(onSubmit = vi.fn(), ntfyAuth: NtfyAuthView = { type: 'none', username: '', secretSet: false, fromEnv: false }) {
   render(
     <MantineProvider>
       <SettingsForm
         initialNtfyServerAddress="https://ntfy.example"
         initialCheckInterval={15}
         initialDefaultNtfyTopic="rss"
+        initialNtfyAuth={ntfyAuth}
         onSubmit={onSubmit}
       />
     </MantineProvider>

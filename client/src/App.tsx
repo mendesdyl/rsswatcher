@@ -4,7 +4,10 @@ import { FeedForm } from './components/FeedForm';
 import { FeedStatus } from './components/FeedStatus';
 import { SettingsForm } from './components/SettingsForm';
 import { FeedHistory } from './components/FeedHistory';
-import { AppConfig, FeedStatus as FeedStatusType } from './server/types';
+import { AppConfig as ServerConfig, FeedStatus as FeedStatusType } from './server/types';
+import type { NtfyAuthUpdate, NtfyAuthView } from '../../shared/types';
+
+type AppConfig = Omit<ServerConfig, 'ntfyAuth'> & { ntfyAuth?: NtfyAuthView };
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig>({
@@ -12,6 +15,7 @@ export default function App() {
     ntfyServerAddress: 'https://ntfy.sh',
     checkIntervalMinutes: 15,
     defaultNtfyTopic: 'rss',
+    ntfyAuth: { type: 'none', username: '', secretSet: false, fromEnv: false },
   });
   const [status, setStatus] = useState<Record<string, FeedStatusType>>({});
   const [loading, setLoading] = useState(true);
@@ -61,13 +65,13 @@ export default function App() {
     }
   };
 
-  const handleSettingsSubmit = async (ntfyServerAddress: string, checkIntervalMinutes: number, defaultNtfyTopic: string) => {
+  const handleSettingsSubmit = async (ntfyServerAddress: string, checkIntervalMinutes: number, defaultNtfyTopic: string, ntfyAuth: NtfyAuthUpdate) => {
     try {
       setLoading(true);
       await fetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, ntfyServerAddress, checkIntervalMinutes, defaultNtfyTopic }),
+        body: JSON.stringify({ ...config, ntfyServerAddress, checkIntervalMinutes, defaultNtfyTopic, ntfyAuth }),
       });
       await fetchConfig();
     } catch (error) {
@@ -119,6 +123,7 @@ export default function App() {
             initialNtfyServerAddress={config.ntfyServerAddress}
             initialCheckInterval={config.checkIntervalMinutes}
             initialDefaultNtfyTopic={config.defaultNtfyTopic}
+            initialNtfyAuth={config.ntfyAuth ?? { type: 'none', username: '', secretSet: false, fromEnv: false }}
             onSubmit={handleSettingsSubmit}
           />
         </Tabs.Panel>
