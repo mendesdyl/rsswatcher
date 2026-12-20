@@ -4,7 +4,7 @@ import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomField
 import { ConfigManager } from './config.js';
 import { buildNtfyPayload, publishToNtfy } from './ntfy.js';
 import { PostHistoryManager } from './postHistory.js';
-import { buildSearchText, getMatchedKeywords, itemMatchesKeywords, getItemKey } from './feedLogic.js';
+import { buildSearchText, matchKeywords, itemMatchesKeywords, getItemKey, decideBaseline } from './feedLogic.js';
 import { buildAuthHeader, resolveCredentials } from './ntfyAuth.js';
 
 export class FeedMonitor {
@@ -72,6 +72,30 @@ export class FeedMonitor {
     try {
       const feed = await this.parser.parseURL(url);
       const keysInThisFetch = new Set<string>();
+
+      // Baseline: first successful fetch of a new feed marks everything Seen, sends nothing.
+      const decision = decideBaseline(
+        url,
+        this.postHistoryManager.getBaselinedFeeds(),
+        this.postHistoryManager.hasHistoryForFeed(url)
+      );
+      if (decision === 'baseline') {
+        feed.items.forEach((item: RssItem) => {
+          const key = getItemKey(item);
+          if (key && !this.postHistoryManager.isPostChecked(key)) {
+            this.postHistoryManager.addCheckedPost(
+              key, url, (item.title || '').trim(), item.link || '',
+              matchKeywords(buildSearchText(item), keywords), false
+            );
+          }
+        });
+      }
+      this.postHistoryManager.markBaselined(url);
+      if (decision === 'baseline') {
+        this.status[url] = { lastCheck: new Date().toISOString(), isChecking: false };
+        return;
+      }
+
       const newItems = feed.items.filter((item: RssItem) => {
         const key = getItemKey(item);
         if (!key) {
@@ -98,7 +122,7 @@ export class FeedMonitor {
 
       const checkedAt = new Date().toISOString();
       for (const item of matchingItems) {
-        const matchedKeywords = getMatchedKeywords(`${item.title} ${item.content}`, keywords);
+        const matchedKeywords = matchKeywords(`${item.title} ${item.content} ${item.description} ${item.summary} ${item.contentSnippet}`, keywords);
         
         // Add to history before sending notification
         const historyEntry: FeedHistoryEntry = {
@@ -120,7 +144,7 @@ export class FeedMonitor {
       feed.items.forEach((item: RssItem) => {
         const key = getItemKey(item);
         if (key && !this.postHistoryManager.isPostChecked(key)) {
-          const matchedKeywords = getMatchedKeywords(buildSearchText(item), keywords);
+          const matchedKeywords = matchKeywords(buildSearchText(item), keywords);
           this.postHistoryManager.addCheckedPost(
             key,
             url,

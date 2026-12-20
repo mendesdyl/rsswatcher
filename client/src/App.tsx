@@ -107,7 +107,7 @@ export default function App() {
         </Tabs.List>
 
         <Tabs.Panel value="feeds">
-          <FeedForm initialFeeds={config.feeds} onSubmit={handleFeedSubmit} />
+          <FeedForm initialFeeds={config.feeds} onSubmit={handleFeedSubmit} defaultTopic={config.defaultNtfyTopic} />
         </Tabs.Panel>
 
         <Tabs.Panel value="status">

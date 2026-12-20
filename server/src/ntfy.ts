@@ -1,5 +1,5 @@
 import fetch from 'node-fetch';
-import { normalizeServerAddress } from './feedLogic.js';
+import { normalizeServerAddress, tagKeywords } from './feedLogic.js';
 import { FeedConfig, FeedItem, NtfyPriority } from './types.js';
 
 export interface NtfyAction {
@@ -46,8 +46,9 @@ export function buildNtfyPayload(
     priority: PRIORITY_MAP[settings.priority] ?? 3,
   };
 
-  if (settings.includeKeywordTags && matchedKeywords.length > 0) {
-    payload.tags = matchedKeywords;
+  const tags = tagKeywords(matchedKeywords);
+  if (settings.includeKeywordTags && tags.length > 0) {
+    payload.tags = tags;
   }
 
   if (settings.includeOpenAction && item.link) {

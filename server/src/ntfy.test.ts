@@ -52,6 +52,10 @@ describe('buildNtfyPayload', () => {
     expect(buildNtfyPayload(item, feed({ priority: 'urgent' }), 'd', []).priority).toBe(5);
     expect(buildNtfyPayload(item, feed({ priority: 'min' }), 'd', []).priority).toBe(1);
   });
+  it('excludes the * keyword from tags', () => {
+    expect(buildNtfyPayload(item, feed({ includeKeywordTags: true }), 'd', ['*', 'a']).tags).toEqual(['a']);
+    expect(buildNtfyPayload(item, feed({ includeKeywordTags: true }), 'd', ['*']).tags).toBeUndefined();
+  });
   it('adds tags only when enabled and matched', () => {
     expect(buildNtfyPayload(item, feed({ includeKeywordTags: true }), 'd', ['a', 'b']).tags).toEqual(['a', 'b']);
     expect(buildNtfyPayload(item, feed({ includeKeywordTags: true }), 'd', []).tags).toBeUndefined();
