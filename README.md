@@ -193,6 +193,13 @@ Releases are cut from version tags. The `Release` workflow builds multi-arch ima
    ```
 3. The image is published to `ghcr.io/<owner>/rsswatcher` with the tags `1.2.3`, `1.2`, and `latest`.
 
+Pre-release tags such as `v1.2.3-rc.1` (anything with a hyphen after the version) do not trigger the `Release` workflow, so no image or GitHub Release is made. Build a release candidate from source instead:
+
+```bash
+git fetch --tags && git checkout v1.2.3-rc.1
+docker build -t rsswatcher:1.2.3-rc.1 .
+```
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.

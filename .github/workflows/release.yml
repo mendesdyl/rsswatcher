@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+      # Pre-releases (v1.2.3-rc.1, v1.2.3-beta.2, ...) build no image; build them from source.
+      - "!v*-*"
 
 permissions:
   contents: write
