@@ -20,6 +20,10 @@ _Avoid_: Filter, tag (tags are the ntfy header built from matched keywords)
 An item that has been recorded in history and will never notify again.
 _Avoid_: Processed, checked, handled
 
+**Check**:
+One fetch of a feed on the schedule (or Check now), with its result: how many items were new, how many were sent, or the error. Consecutive Checks of a feed with the same result are shown as one line with a count.
+_Avoid_: Poll, scan, run
+
 **Baseline**:
 The first successful fetch of a newly added feed, which marks every item seen without sending any notification.
 _Avoid_: Initial sync, warm-up

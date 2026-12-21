@@ -43,6 +43,9 @@ export function validateAppConfig(body: unknown): string[] {
       if (!isHttpUrl(f.url)) {
         errors.push(`${label}.url must be a valid http or https URL`);
       }
+      if (f.title !== undefined && typeof f.title !== 'string') {
+        errors.push(`${label}.title must be a string`);
+      }
       if (!Array.isArray(f.keywords) || !f.keywords.every(k => typeof k === 'string')) {
         errors.push(`${label}.keywords must be an array of strings`);
       }

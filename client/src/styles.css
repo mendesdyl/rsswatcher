@@ -1,0 +1,155 @@
+:root {
+  --rw-page: #f4f6f9;
+  --rw-surface: #ffffff;
+  --rw-border: #e3e7ee;
+  --rw-muted: #687385;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-mantine-color-scheme='dark'] {
+  --rw-page: var(--mantine-color-dark-7);
+  --rw-surface: var(--mantine-color-dark-6);
+  --rw-border: var(--mantine-color-dark-4);
+  --rw-muted: var(--mantine-color-dark-2);
+}
+
+body {
+  background: var(--rw-page);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.rw-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: color-mix(in srgb, var(--rw-page) 82%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid var(--rw-border);
+}
+
+.rw-surface {
+  background: var(--rw-surface);
+  border: 1px solid var(--rw-border);
+}
+
+/* Segmented tab track */
+.rw-tabs-list {
+  background: color-mix(in srgb, var(--rw-border) 55%, transparent);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+.rw-tabs-list::before { display: none; }
+.rw-tab {
+  border-radius: 9px;
+  padding: 6px 14px;
+  font-weight: 550;
+  color: var(--rw-muted);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.rw-tab:hover { background: transparent; color: var(--mantine-color-text); }
+.rw-tab[data-active] {
+  background: var(--rw-surface);
+  color: var(--mantine-color-text);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 0 0 1px var(--rw-border);
+}
+.rw-tab[data-active] .rw-tab-dot { opacity: 1; }
+.rw-tab-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--mantine-primary-color-6);
+  opacity: 0;
+}
+
+/* Feed card: inputs share one row and one height */
+.rw-feed-card {
+  transition: border-color 120ms ease;
+}
+.rw-feed-card:focus-within {
+  border-color: color-mix(in srgb, var(--mantine-primary-color-6) 55%, var(--rw-border));
+}
+
+/* Status dot */
+.rw-dot {
+  width: 9px; height: 9px; border-radius: 50%; flex: none;
+  background: var(--mantine-color-gray-5);
+}
+.rw-dot[data-state='ok'] { background: var(--mantine-color-teal-6); }
+.rw-dot[data-state='error'] { background: var(--mantine-color-red-6); }
+.rw-dot[data-state='checking'] { background: var(--mantine-primary-color-6); }
+@media (prefers-reduced-motion: no-preference) {
+  .rw-dot[data-state='checking'] { animation: rw-pulse 1.1s ease-in-out infinite; }
+}
+@keyframes rw-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--mantine-primary-color-6) 55%, transparent); }
+  50% { box-shadow: 0 0 0 5px transparent; }
+}
+
+/* History timeline */
+.rw-day {
+  position: sticky;
+  top: 64px;
+  z-index: 2;
+  background: var(--rw-page);
+  padding: 14px 4px 6px;
+}
+.rw-row {
+  display: grid;
+  grid-template-columns: 44px 76px minmax(0, 180px) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--rw-border);
+  min-height: 44px;
+}
+.rw-row:first-child { border-top: 0; }
+.rw-row[data-kind='check'] { color: var(--rw-muted); }
+.rw-count {
+  justify-self: start;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mantine-primary-color-6) 14%, transparent);
+  color: var(--mantine-primary-color-filled);
+  cursor: help;
+}
+[data-mantine-color-scheme='dark'] .rw-count { color: var(--mantine-primary-color-4); }
+.rw-feedname {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 550;
+  color: var(--mantine-color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+.rw-feedname:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rw-feedname:focus-visible { outline: 2px solid var(--mantine-primary-color-6); outline-offset: 2px; }
+
+@media (max-width: 720px) {
+  .rw-row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: 'count feed outcome' 'count main main';
+    row-gap: 2px;
+  }
+  .rw-row > .rw-col-count { grid-area: count; }
+  .rw-row > .rw-col-time { display: none; }
+  .rw-row > .rw-col-feed { grid-area: feed; }
+  .rw-row > .rw-col-main { grid-area: main; }
+  .rw-row > .rw-col-outcome { grid-area: outcome; }
+}
+
+/* Toasts sit under the sticky header, clear of the floating save bar. */
+.rw-toasts { top: 76px !important; }
+
+/* On narrow screens the header has a second row (the tabs). */
+@media (max-width: 47.99em) {
+  .rw-day { top: 112px; }
+  .rw-toasts { top: 120px !important; }
+}

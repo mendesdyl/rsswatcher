@@ -35,6 +35,25 @@ describe('API smoke tests', () => {
     });
   });
 
+  it('GET /api/config lists env-locked settings (none by default)', async () => {
+    const res = await request(app).get('/api/config');
+    expect(res.body.envLocked).toEqual([]);
+  });
+
+  it('GET /api/history includes the check log', async () => {
+    const res = await request(app).get('/api/history');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.entries)).toBe(true);
+    expect(Array.isArray(res.body.checks)).toBe(true);
+  });
+
+  it('POST /api/config ignores an echoed envLocked field', async () => {
+    const config = { feeds: [], ntfyServerAddress: 'https://ntfy.example', checkIntervalMinutes: 5, defaultNtfyTopic: 'x', envLocked: [] };
+    expect((await request(app).post('/api/config').send(config)).status).toBe(200);
+    const onDisk = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));
+    expect(onDisk.envLocked).toBeUndefined();
+  });
+
   it('GET /api/status returns an object', async () => {
     const res = await request(app).get('/api/status');
     expect(res.status).toBe(200);
