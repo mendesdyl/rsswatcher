@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { PostHistory, FeedHistoryEntry } from './types.js';
+import { PostHistory, FeedHistoryEntry, ItemOutcome } from './types.js';
 import { DEFAULT_DATA_DIR } from './constants.js';
 
 const DATA_DIR = process.env.RSS_WATCHER_DATA_DIR || DEFAULT_DATA_DIR;
@@ -76,15 +76,21 @@ export class PostHistoryManager {
         return guid in this.history;
     }
 
-    public addCheckedPost(guid: string, feedUrl: string, title: string, link: string, matchedKeywords: string[] = [], notificationSent: boolean = false) {
+    public addCheckedPost(guid: string, feedUrl: string, title: string, link: string, matchedKeywords: string[] = [], outcome: ItemOutcome = 'unmatched', save = true) {
         this.history[guid] = {
             feedUrl,
             checkedAt: new Date().toISOString(),
             title,
             link,
             matchedKeywords,
-            notificationSent
+            notificationSent: outcome === 'sent',
+            outcome
         };
+        if (save) this.saveHistory();
+    }
+
+    /** Writes history.json; use after a batch of addCheckedPost(..., save = false). */
+    public flush() {
         this.saveHistory();
     }
 
@@ -96,6 +102,7 @@ export class PostHistoryManager {
             checkedAt: entry.checkedAt,
             matchedKeywords: entry.matchedKeywords,
             notificationSent: entry.notificationSent,
+            outcome: entry.outcome ?? (entry.notificationSent ? 'sent' : 'unmatched'),
             pubDate: entry.checkedAt,
             description: '',
             content: '',

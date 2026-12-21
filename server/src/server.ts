@@ -81,7 +81,7 @@ function registerApiRoutes(app: express.Application, configManager: ConfigManage
     try {
       const config = configManager.getConfig();
       const creds = resolveCredentials(config.ntfyAuth, configManager.getSecrets());
-      res.json({ ...config, ntfyAuth: toAuthView(creds) });
+      res.json({ ...config, ntfyAuth: toAuthView(creds), envLocked: configManager.getEnvLocked() });
     } catch (error) {
       console.error('Failed to get configuration:', error);
       res.status(500).json({ error: 'Failed to get configuration' });
@@ -93,7 +93,8 @@ function registerApiRoutes(app: express.Application, configManager: ConfigManage
     try {
       const history = {
         entries: feedMonitor.getPostHistoryEntries(),
-        maxEntries: 1000
+        maxEntries: 1000,
+        checks: feedMonitor.getCheckEvents()
       };
       res.json(history);
     } catch (error) {
@@ -110,7 +111,9 @@ function registerApiRoutes(app: express.Application, configManager: ConfigManage
       return;
     }
     try {
-      const { ntfyAuth: authUpdate, ...rest } = req.body;
+      // envLocked is response-only; drop it if a client echoes it back.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { ntfyAuth: authUpdate, envLocked: _envLocked, ...rest } = req.body;
       const current = configManager.getConfig();
       const creds = resolveCredentials(current.ntfyAuth, configManager.getSecrets());
       const authResult = applyAuthUpdate(authUpdate, current.ntfyAuth, creds.fromEnv);
@@ -156,8 +159,8 @@ function registerApiRoutes(app: express.Application, configManager: ConfigManage
       await feedMonitor.sendTestNotification(req.body.topic);
       res.json({ success: true });
     } catch (error) {
-      console.error('Failed to send test notification:', error);
-      res.status(500).json({ error: 'Failed to send test notification' });
+      console.error('Failed to send test notification:', error instanceof Error ? error.message : error);
+      res.status(502).json({ error: 'ntfy did not accept the test notification. Check the server address, topic and credentials.' });
     }
   });
 }

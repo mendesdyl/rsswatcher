@@ -127,7 +127,7 @@ describe('oidc app', () => {
     getPostHistoryEntries: () => [], updateConfig: () => {}, getStatus: () => ({}),
     checkFeeds: async () => {}, sendTestNotification: async () => {},
   };
-  const cm = { getConfig: () => ({}) as never, updateConfig: async () => {} };
+  const cm = { getConfig: () => ({}) as never, getEnvLocked: () => [], updateConfig: async () => {} };
 
   const build = () => createApp({ configManager: { ...cm, getSecrets: () => ({}) }, feedMonitor: monitor } as never, {});
 

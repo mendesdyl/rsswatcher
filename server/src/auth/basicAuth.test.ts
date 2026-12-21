@@ -9,7 +9,7 @@ import { readEnvSecret } from '../env.js';
 import { resolveAccessMode } from './basicAuth.js';
 
 const deps = {
-  configManager: { getConfig: () => ({ feeds: [] }), getSecrets: () => ({}) },
+  configManager: { getConfig: () => ({ feeds: [] }), getSecrets: () => ({}), getEnvLocked: () => [] },
   feedMonitor: {},
 } as never;
 

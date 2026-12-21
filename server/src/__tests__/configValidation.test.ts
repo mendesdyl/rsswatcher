@@ -19,6 +19,15 @@ describe('validateAppConfig', () => {
     expect(validateAppConfig(validConfig())).toEqual([]);
   });
 
+  it('accepts a feed title and rejects a non-string one', () => {
+    const ok = validConfig();
+    (ok.feeds[0] as Record<string, unknown>).title = 'My feed';
+    expect(validateAppConfig(ok)).toEqual([]);
+    const bad = validConfig();
+    (bad.feeds[0] as Record<string, unknown>).title = 42;
+    expect(validateAppConfig(bad)).toContain('feeds[0].title must be a string');
+  });
+
   it('accepts an empty feed list and numeric priorities', () => {
     const cfg = { ...validConfig(), feeds: [] };
     expect(validateAppConfig(cfg)).toEqual([]);

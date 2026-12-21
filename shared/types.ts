@@ -14,6 +14,8 @@ export interface NotificationSettings {
 
 export interface FeedConfig {
   url: string;
+  /** Optional display name. Falls back to the feed's own title, then the URL. */
+  title?: string;
   keywords: string[];
   notificationSettings: NotificationSettings;
 } 
@@ -39,4 +41,35 @@ export interface NtfyAuthUpdate {
   type: NtfyAuthType;
   username?: string;
   secret?: string;
+}
+
+/** Settings that an environment variable can set. When set there, the UI shows them read-only. */
+export type EnvLockableSetting = 'ntfyServerAddress' | 'defaultNtfyTopic' | 'checkIntervalMinutes';
+
+/** What happened to an Item the first time it was Seen. */
+export type ItemOutcome = 'sent' | 'failed' | 'unmatched' | 'baseline';
+
+/**
+ * One line of the check log. Consecutive checks of the same feed with the same
+ * result are merged into one event: `count` says how many checks it stands for.
+ */
+export interface CheckEvent {
+  feedUrl: string;
+  firstAt: string;
+  lastAt: string;
+  count: number;
+  /** Items not Seen before this check. */
+  newItems: number;
+  sent: number;
+  failed: number;
+  baseline?: boolean;
+  error?: string;
+}
+
+export interface FeedStatus {
+  lastCheck: string;
+  isChecking: boolean;
+  error?: string;
+  /** The feed's own title from its last successful fetch. */
+  feedTitle?: string;
 }

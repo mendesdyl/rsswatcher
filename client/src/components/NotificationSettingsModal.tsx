@@ -1,4 +1,4 @@
-import { Modal, TextInput, Switch, Select, Stack, Button, Group, Paper, Text } from '@mantine/core';
+import { Modal, TextInput, Switch, Select, Stack, Button, Group, Text, Divider, SimpleGrid } from '@mantine/core';
 import { NotificationSettings, NtfyPriority } from 'shared/types';
 import { useState, useEffect } from 'react';
 
@@ -6,10 +6,22 @@ interface NotificationSettingsModalProps {
   opened: boolean;
   onClose: () => void;
   settings: NotificationSettings;
+  defaultTopic?: string;
   onSave: (settings: NotificationSettings) => void;
+  /** Sends a test notification to the given topic (or the Default Topic). */
+  onTest?: (topic?: string) => Promise<void> | void;
 }
 
-export function NotificationSettingsModal({ opened, onClose, settings, onSave }: NotificationSettingsModalProps) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Stack gap="sm">
+      <Text fw={600} size="sm">{title}</Text>
+      {children}
+    </Stack>
+  );
+}
+
+export function NotificationSettingsModal({ opened, onClose, settings, defaultTopic, onSave, onTest }: NotificationSettingsModalProps) {
   const [localSettings, setLocalSettings] = useState<NotificationSettings>(settings);
   const [isTesting, setIsTesting] = useState(false);
 
@@ -23,87 +35,33 @@ export function NotificationSettingsModal({ opened, onClose, settings, onSave }:
   };
 
   const updateSettings = (newSettings: Partial<NotificationSettings>) => {
-    setLocalSettings(current => ({
-      ...current,
-      ...newSettings,
-    }));
+    setLocalSettings(current => ({ ...current, ...newSettings }));
   };
 
-  const handleTestNotification = async () => {    
+  const handleTestNotification = async () => {
+    if (!onTest) return;
+    setIsTesting(true);
     try {
-      setIsTesting(true);
-      await fetch('/api/test-notification', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          topic: localSettings.ntfyTopic
-        })
-      });
-    } catch (error) {
-      console.error('Failed to send test notification:', error);
+      await onTest(localSettings.ntfyTopic?.trim() || undefined);
     } finally {
       setIsTesting(false);
     }
   };
 
   return (
-    <Modal 
-      opened={opened} 
-      onClose={onClose} 
-      title="Notification Settings"
-      size="lg"
-    >
-      <Stack>
-        {/* Content Section */}
-        <Paper withBorder p="md">
-          <Stack>
-            <Text fw={500} size="sm">Title</Text>
-            <Stack gap="xs">
-              <TextInput
-                placeholder="Enter custom title"
-                value={localSettings.customTitle || ''}
-                onChange={(event) => updateSettings({ customTitle: event.currentTarget.value })}
-                disabled={localSettings.usePostTitle}
-              />
-              <Switch
-                label="Use post title"
-                checked={localSettings.usePostTitle}
-                onChange={(event) => updateSettings({ usePostTitle: event.currentTarget.checked })}
-              />
-            </Stack>
-
-            <Text fw={500} size="sm" mt="md">Description</Text>
-            <Stack gap="xs">
-              <TextInput
-                placeholder="Enter custom description"
-                value={localSettings.customDescription || ''}
-                onChange={(event) => updateSettings({ customDescription: event.currentTarget.value })}
-                disabled={localSettings.usePostDescription}
-              />
-              <Switch
-                label="Use post description"
-                checked={localSettings.usePostDescription}
-                onChange={(event) => updateSettings({ usePostDescription: event.currentTarget.checked })}
-              />
-            </Stack>
-          </Stack>
-        </Paper>
-
-        {/* Options Section */}
-        <Paper withBorder p="md">
-          <Stack>
-            <Text fw={500} size="sm">Notification Settings</Text>
+    <Modal opened={opened} onClose={onClose} title={<Text fw={650} size="lg">Notification settings</Text>} size="lg">
+      <Stack gap="lg">
+        <Section title="Delivery">
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
             <TextInput
-              label="Ntfy Topic"
-              placeholder="your-topic-name"
-              description="Leave empty to use the default topic from settings"
+              label="Topic"
+              placeholder={defaultTopic ? `${defaultTopic} (default)` : 'your-topic'}
               value={localSettings.ntfyTopic || ''}
               onChange={(event) => updateSettings({ ntfyTopic: event.currentTarget.value || undefined })}
             />
             <Select
               label="Priority"
+              allowDeselect={false}
               data={[
                 { value: 'urgent', label: 'Urgent' },
                 { value: 'high', label: 'High' },
@@ -114,38 +72,73 @@ export function NotificationSettingsModal({ opened, onClose, settings, onSave }:
               value={localSettings.priority}
               onChange={(value) => updateSettings({ priority: value as NtfyPriority })}
             />
+          </SimpleGrid>
+          <Text size="xs" c="dimmed">Leave the topic empty to use the default topic from Settings. Publishing uses the credentials from Settings for every topic.</Text>
+        </Section>
 
-            <Text fw={500} size="sm" mt="md">Additional Options</Text>
-            <Stack gap="xs">
-              <Switch
-                label="Append post link to description"
-                checked={localSettings.appendLink}
-                onChange={(event) => updateSettings({ appendLink: event.currentTarget.checked })}
-              />
-              <Switch
-                label="Include matched keywords as tags"
-                checked={localSettings.includeKeywordTags}
-                onChange={(event) => updateSettings({ includeKeywordTags: event.currentTarget.checked })}
-              />
-              <Switch
-                label="Add 'Open' action with post link"
-                checked={localSettings.includeOpenAction}
-                onChange={(event) => updateSettings({ includeOpenAction: event.currentTarget.checked })}
-              />
-            </Stack>
-          </Stack>
-        </Paper>
+        <Divider />
 
-        <Group justify="space-between" mt="md">
-          <Button onClick={handleTestNotification} loading={isTesting} variant="light">
-            Test Notification
-          </Button>
-          <Group>
-            <Button variant="light" onClick={onClose}>Cancel</Button>
-            <Button onClick={handleSave}>Save Changes</Button>
+        <Section title="Content">
+          <Switch
+            label="Use the item's title"
+            checked={localSettings.usePostTitle}
+            onChange={(event) => updateSettings({ usePostTitle: event.currentTarget.checked })}
+          />
+          {!localSettings.usePostTitle && (
+            <TextInput
+              aria-label="Custom title"
+              placeholder="Custom title"
+              value={localSettings.customTitle || ''}
+              onChange={(event) => updateSettings({ customTitle: event.currentTarget.value })}
+            />
+          )}
+          <Switch
+            label="Use the item's description"
+            checked={localSettings.usePostDescription}
+            onChange={(event) => updateSettings({ usePostDescription: event.currentTarget.checked })}
+          />
+          {!localSettings.usePostDescription && (
+            <TextInput
+              aria-label="Custom description"
+              placeholder="Custom description"
+              value={localSettings.customDescription || ''}
+              onChange={(event) => updateSettings({ customDescription: event.currentTarget.value })}
+            />
+          )}
+        </Section>
+
+        <Divider />
+
+        <Section title="Extras">
+          <Switch
+            label="Append the item link to the message"
+            checked={localSettings.appendLink}
+            onChange={(event) => updateSettings({ appendLink: event.currentTarget.checked })}
+          />
+          <Switch
+            label="Add matched keywords as tags"
+            checked={localSettings.includeKeywordTags}
+            onChange={(event) => updateSettings({ includeKeywordTags: event.currentTarget.checked })}
+          />
+          <Switch
+            label="Add an Open button that opens the item"
+            checked={localSettings.includeOpenAction}
+            onChange={(event) => updateSettings({ includeOpenAction: event.currentTarget.checked })}
+          />
+        </Section>
+
+        <Group justify="space-between" mt="xs">
+          {onTest ? (
+            <Button onClick={handleTestNotification} loading={isTesting} variant="default">
+              Send test
+            </Button>
+          ) : <span />}
+          <Group gap="xs">
+            <Button variant="subtle" color="gray" onClick={onClose}>Cancel</Button>
+            <Button onClick={handleSave}>Save</Button>
           </Group>
         </Group>
       </Stack>
     </Modal>
   );
-} 
+}

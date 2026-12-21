@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "NODE_ENV=development tsx server/src/index.ts",
-    "build:client": "cd client && vite build",
+    "build:client": "cd client && tsc -p tsconfig.json --noEmit && vite build",
     "build:server": "cd server && tsc -b tsconfig.json",
     "build": "npm run build:server && npm run build:client",
     "start": "NODE_ENV=production node dist/server/index.js",
@@ -15,9 +15,11 @@
   },
   "dependencies": {
     "@emotion/react": "^11.11.3",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
     "@mantine/core": "^7.4.1",
     "@mantine/form": "^7.4.1",
     "@mantine/hooks": "^7.4.1",
+    "@mantine/notifications": "^7.17.8",
     "@tabler/icons-react": "^3.28.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",

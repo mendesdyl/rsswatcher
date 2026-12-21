@@ -1,7 +1,7 @@
 import Parser from 'rss-parser';
-import { FeedConfig, NotificationSettings, NtfyPriority, NtfyAuthSettings } from 'shared/types.js';
+import { FeedConfig, NotificationSettings, NtfyPriority, NtfyAuthSettings, ItemOutcome, CheckEvent, FeedStatus } from 'shared/types.js';
 
-export { FeedConfig, NotificationSettings, NtfyPriority, NtfyAuthSettings };
+export { FeedConfig, NotificationSettings, NtfyPriority, NtfyAuthSettings, ItemOutcome, CheckEvent, FeedStatus };
 
 export interface RssItemCustomFields {
   'dc:content'?: string;
@@ -24,15 +24,11 @@ export interface FeedItem {
   pubDate: string;
 }
 
-export interface FeedStatus {
-  lastCheck: string;
-  isChecking: boolean;
-  error?: string;
-}
 
 export interface FeedHistory {
   entries: FeedHistoryEntry[];
   maxEntries: number;
+  checks?: CheckEvent[];
 }
 
 export interface FeedHistoryEntry extends FeedItem {
@@ -40,6 +36,7 @@ export interface FeedHistoryEntry extends FeedItem {
   checkedAt: string;
   notificationSent: boolean;
   matchedKeywords: string[];
+  outcome?: ItemOutcome;
 }
 
 export interface AppConfig {
@@ -58,5 +55,7 @@ export interface PostHistory {
         link: string;
         matchedKeywords: string[];
         notificationSent: boolean;
+        /** Absent on entries written before outcomes were recorded. */
+        outcome?: ItemOutcome;
     };
 } 

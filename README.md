@@ -13,7 +13,8 @@ A modern web application for monitoring RSS feeds and receiving notifications wh
   - Set notification priority
   - Include post links and matched keywords
 - ⏰ Configurable check intervals
-- 📱 Responsive web interface
+- 🗂️ History of notifications and feed checks, filterable by feed
+- 🌗 Responsive web interface with automatic dark mode
 
 ## Getting Started
 
@@ -67,6 +68,7 @@ All configuration is managed through the web interface:
 
 ### Feed Management
 - Add, edit, or remove RSS feeds through the "Feeds" tab
+- Give each feed an optional name. Without one, the feed's own title is used, then its URL. Names show on the Status and History tabs
 - Set keywords for each feed to monitor (an empty list never notifies; the single keyword `*` matches every item)
   - The first successful fetch of a newly added feed only marks existing items as seen (baseline); it sends no notifications
 - Configure notification settings for each feed:
@@ -79,11 +81,19 @@ All configuration is managed through the web interface:
   - Option to add "Open" action with post link
 - View feed status and history
 
+### History
+- **Notifications** lists items sent to ntfy, and any that ntfy did not accept (these are not retried)
+- **Activity** adds every feed check. Consecutive checks of a feed with the same result (for example "no new items", or the same error) share one line, with a count on the left; hover it to see how many times and over what period
+- **Everything** also lists items that matched no keywords and items marked seen on a feed's first check (Baseline)
+- Hover a feed's name to see its URL; click it to show only that feed
+- Check results are stored in `check-log.json` in the data directory (last 500 lines)
+
 ### Settings
 - Configure ntfy.sh notification settings in the "Settings" tab
   - ntfy credentials (bearer token, or username and password) are stored write-only in `secrets.json` and never returned by the API. They can instead be set with `RSS_WATCHER_NTFY_TOKEN`, or `RSS_WATCHER_NTFY_USERNAME` and `RSS_WATCHER_NTFY_PASSWORD` (each also accepts a `_FILE` variant); environment values win and make the UI field read-only
   - Configure ntfy server address (defaults to https://ntfy.sh)
   - Adjust feed check interval
+  - Send a test notification to the Default Topic
 
 ### Environment Variables
 
@@ -95,6 +105,13 @@ The application uses the following environment variables:
 - `RSS_WATCHER_PORT`: Port number for the server to listen on
   - Default: `3000`
   - Example: `8080`
+
+These set a value in the Settings tab. When one is set, it wins over the saved value, the field is disabled in the UI, and saving never writes it to `config.json`:
+
+- `RSS_WATCHER_NTFY_SERVER_ADDRESS`: ntfy server address, e.g. `https://ntfy.example.com`
+- `RSS_WATCHER_DEFAULT_TOPIC`: Default Topic
+- `RSS_WATCHER_CHECK_INTERVAL_MINUTES`: check interval in whole minutes (at least 1)
+- `RSS_WATCHER_NTFY_TOKEN`, or `RSS_WATCHER_NTFY_USERNAME` and `RSS_WATCHER_NTFY_PASSWORD`: ntfy Credentials (each also accepts a `_FILE` variant)
 
 ## Docker Support
 

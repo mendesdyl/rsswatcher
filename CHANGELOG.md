@@ -7,6 +7,20 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+- Redesigned UI: sticky header with tab switcher, feed cards with Name, URL and Keywords on one level row, a floating save bar, toasts, and an Appearance menu
+- Dark mode that follows the operating system (or set Light/Dark manually)
+- Optional feed name, shown on the Status and History tabs (falls back to the feed's own title, then its URL)
+- History records feed Checks. Repeated Checks with the same result share one line with a count; views for Notifications, Activity and Everything; filter by feed and search titles; hover a feed name for its URL, click to filter
+- History records whether ntfy accepted each notification (`failed` items are shown)
+- `RSS_WATCHER_NTFY_SERVER_ADDRESS`, `RSS_WATCHER_DEFAULT_TOPIC` and `RSS_WATCHER_CHECK_INTERVAL_MINUTES` environment overrides
+- Send a test notification from Settings
+
+### Changed
+- Settings set by environment variables are disabled in the UI and marked Environment
+- The test notification endpoint returns an error when ntfy rejects the message
+- The client build now type-checks
+
 ## [0.1.0] - 2026-12-20
 
 First release of this fork, on top of upstream `ablomer/rsswatcher` at 883bd28.

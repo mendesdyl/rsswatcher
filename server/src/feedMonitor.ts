@@ -1,7 +1,8 @@
 import Parser from 'rss-parser';
 import cron from 'node-cron';
-import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig } from './types.js';
-import { ConfigManager } from './config.js';
+import { FeedItem, FeedStatus, FeedHistory, FeedHistoryEntry, RssItemCustomFields, RssItem, FeedConfig, ItemOutcome, CheckEvent } from './types.js';
+import { ConfigManager, DATA_DIR } from './config.js';
+import { CheckLogManager } from './checkLog.js';
 import { buildNtfyPayload, publishToNtfy } from './ntfy.js';
 import { PostHistoryManager } from './postHistory.js';
 import { buildSearchText, matchKeywords, itemMatchesKeywords, getItemKey, decideBaseline } from './feedLogic.js';
@@ -17,6 +18,7 @@ export class FeedMonitor {
     maxEntries: 1000 // Store up to 1000 entries
   };
   private postHistoryManager: PostHistoryManager;
+  private checkLog: CheckLogManager;
 
   constructor(configManager: ConfigManager) {
     this.parser = new Parser<object, RssItemCustomFields>({
@@ -29,6 +31,7 @@ export class FeedMonitor {
     });
     this.configManager = configManager;
     this.postHistoryManager = new PostHistoryManager();
+    this.checkLog = new CheckLogManager(DATA_DIR);
     
     // Initialize status for configured feeds
     const config = this.configManager.getConfig();
@@ -64,14 +67,30 @@ export class FeedMonitor {
     const feedConfig = config.feeds.find(f => f.url === url);
     if (!feedConfig) return;
 
+    const previousTitle = this.status[url]?.feedTitle;
     this.status[url] = {
       lastCheck: new Date().toISOString(),
-      isChecking: true
+      isChecking: true,
+      feedTitle: previousTitle
     };
 
     try {
       const feed = await this.parser.parseURL(url);
+      const feedTitle = (feed.title || '').trim() || previousTitle;
+
+      // Items not Seen before, deduped within this fetch.
+      const newItems: { key: string; item: RssItem }[] = [];
       const keysInThisFetch = new Set<string>();
+      for (const item of feed.items as RssItem[]) {
+        const key = getItemKey(item);
+        if (!key) {
+          console.warn(`⚠️ Skipping item with no guid or link in feed ${url}: "${item.title || ''}"`);
+          continue;
+        }
+        if (this.postHistoryManager.isPostChecked(key) || keysInThisFetch.has(key)) continue;
+        keysInThisFetch.add(key);
+        newItems.push({ key, item });
+      }
 
       // Baseline: first successful fetch of a new feed marks everything Seen, sends nothing.
       const decision = decideBaseline(
@@ -80,91 +99,66 @@ export class FeedMonitor {
         this.postHistoryManager.hasHistoryForFeed(url)
       );
       if (decision === 'baseline') {
-        feed.items.forEach((item: RssItem) => {
-          const key = getItemKey(item);
-          if (key && !this.postHistoryManager.isPostChecked(key)) {
-            this.postHistoryManager.addCheckedPost(
-              key, url, (item.title || '').trim(), item.link || '',
-              matchKeywords(buildSearchText(item), keywords), false
-            );
-          }
-        });
-      }
-      this.postHistoryManager.markBaselined(url);
-      if (decision === 'baseline') {
-        this.status[url] = { lastCheck: new Date().toISOString(), isChecking: false };
-        return;
-      }
-
-      const newItems = feed.items.filter((item: RssItem) => {
-        const key = getItemKey(item);
-        if (!key) {
-          console.warn(`⚠️ Skipping item with no guid or link in feed ${url}: "${item.title || ''}"`);
-          return false;
-        }
-        // Skip already checked posts (and duplicates within this same fetch)
-        if (this.postHistoryManager.isPostChecked(key) || keysInThisFetch.has(key)) {
-          return false;
-        }
-        keysInThisFetch.add(key);
-        return itemMatchesKeywords(item, keywords);
-      });
-
-      const matchingItems = newItems.map((item: RssItem) => ({
-        title: (item.title || '').trim(),
-        link: item.link || '',
-        description: item['dc:content'] || item['content:encoded'] || item.content || item.summary || item.contentSnippet || '',
-        content: item['dc:content'] || item['content:encoded'] || item.content || '',
-        summary: item.summary || '',
-        contentSnippet: item.contentSnippet || '',
-        pubDate: item.pubDate || ''
-      }));
-
-      const checkedAt = new Date().toISOString();
-      for (const item of matchingItems) {
-        const matchedKeywords = matchKeywords(`${item.title} ${item.content} ${item.description} ${item.summary} ${item.contentSnippet}`, keywords);
-        
-        // Add to history before sending notification
-        const historyEntry: FeedHistoryEntry = {
-          ...item,
-          feedUrl: url,
-          checkedAt,
-          notificationSent: false,
-          matchedKeywords
-        };
-        
-        await this.sendNotification(item, matchedKeywords, feedConfig);
-        
-        // Update history entry to reflect sent notification
-        historyEntry.notificationSent = true;
-        this.addToHistory(historyEntry);
-      }
-
-      // Track all items in post history
-      feed.items.forEach((item: RssItem) => {
-        const key = getItemKey(item);
-        if (key && !this.postHistoryManager.isPostChecked(key)) {
-          const matchedKeywords = matchKeywords(buildSearchText(item), keywords);
+        for (const { key, item } of newItems) {
           this.postHistoryManager.addCheckedPost(
-            key,
-            url,
-            (item.title || '').trim(),
-            item.link || '',
-            matchedKeywords,
-            matchedKeywords.length > 0  // notification sent if keywords matched
+            key, url, (item.title || '').trim(), item.link || '',
+            matchKeywords(buildSearchText(item), keywords), 'baseline', false
           );
         }
-      });
+        this.postHistoryManager.flush();
+        this.postHistoryManager.markBaselined(url);
+        const at = new Date().toISOString();
+        this.checkLog.record({ feedUrl: url, at, newItems: newItems.length, sent: 0, failed: 0, baseline: true });
+        this.status[url] = { lastCheck: at, isChecking: false, feedTitle };
+        return;
+      }
+      this.postHistoryManager.markBaselined(url);
 
+      let sent = 0;
+      let failed = 0;
+      const checkedAt = new Date().toISOString();
+      for (const { key, item } of newItems) {
+        const title = (item.title || '').trim();
+        const link = item.link || '';
+        const matchedKeywords = matchKeywords(buildSearchText(item), keywords);
+        let outcome: ItemOutcome = 'unmatched';
+
+        if (itemMatchesKeywords(item, keywords)) {
+          const feedItem: FeedItem = {
+            title,
+            link,
+            description: item['dc:content'] || item['content:encoded'] || item.content || item.summary || item.contentSnippet || '',
+            content: item['dc:content'] || item['content:encoded'] || item.content || '',
+            summary: item.summary || '',
+            contentSnippet: item.contentSnippet || '',
+            pubDate: item.pubDate || ''
+          };
+          const ok = await this.sendNotification(feedItem, matchedKeywords, feedConfig);
+          outcome = ok ? 'sent' : 'failed';
+          if (ok) sent++; else failed++;
+          this.addToHistory({ ...feedItem, feedUrl: url, checkedAt, notificationSent: ok, matchedKeywords, outcome });
+        }
+
+        // Seen either way, so a failed send is not retried on every check.
+        this.postHistoryManager.addCheckedPost(key, url, title, link, matchedKeywords, outcome, false);
+      }
+      if (newItems.length > 0) this.postHistoryManager.flush();
+
+      this.checkLog.record({ feedUrl: url, at: checkedAt, newItems: newItems.length, sent, failed });
       this.status[url] = {
         lastCheck: checkedAt,
-        isChecking: false
+        isChecking: false,
+        feedTitle
       };
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      const at = new Date().toISOString();
+      this.checkLog.record({ feedUrl: url, at, newItems: 0, sent: 0, failed: 0, error: message });
       this.status[url] = {
-        lastCheck: new Date().toISOString(),
+        lastCheck: at,
         isChecking: false,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        error: message,
+        feedTitle: previousTitle
       };
       console.error(`Error checking feed ${url}:`, error);
     }
@@ -177,7 +171,8 @@ export class FeedMonitor {
     }
   }
 
-  private async sendNotification(item: FeedItem, matchedKeywords: string[], feedConfig: FeedConfig) {
+  /** Returns true if ntfy accepted the notification. */
+  private async sendNotification(item: FeedItem, matchedKeywords: string[], feedConfig: FeedConfig): Promise<boolean> {
     const config = this.configManager.getConfig();
     const payload = buildNtfyPayload(item, feedConfig, config.defaultNtfyTopic, matchedKeywords);
 
@@ -185,8 +180,10 @@ export class FeedMonitor {
       console.log(`🔔 Sending notification: "${payload.title}" to ${config.ntfyServerAddress} (topic ${payload.topic})`);
       const authHeader = buildAuthHeader(resolveCredentials(config.ntfyAuth, this.configManager.getSecrets()));
       await publishToNtfy(config.ntfyServerAddress, payload, authHeader);
+      return true;
     } catch (error) {
       console.error(`❌ Failed to send "${payload.title}"\n  → Error: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
     }
   }
 
@@ -209,6 +206,8 @@ export class FeedMonitor {
     // Get current config and URLs
     const configuredUrls = new Set(config.feeds.map((feed: FeedConfig) => feed.url));
     
+    this.checkLog.forgetFeedsExcept(configuredUrls);
+
     // Remove status entries for feeds that are no longer in the config
     Object.keys(this.status).forEach(url => {
       if (!configuredUrls.has(url)) {
@@ -242,6 +241,11 @@ export class FeedMonitor {
     return this.postHistoryManager.getPostHistoryEntries();
   }
 
+  public getCheckEvents(): CheckEvent[] {
+    return this.checkLog.getEvents();
+  }
+
+  /** Throws if ntfy did not accept the notification. */
   public async sendTestNotification(topic?: string): Promise<void> {
     const config = this.configManager.getConfig();
     const testItem: FeedItem = {
@@ -268,6 +272,7 @@ export class FeedMonitor {
       }
     };
 
-    await this.sendNotification(testItem, ["keyword1", "keyword2"], testConfig);
+    const ok = await this.sendNotification(testItem, ["keyword1", "keyword2"], testConfig);
+    if (!ok) throw new Error('ntfy did not accept the test notification');
   }
 } 
