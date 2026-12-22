@@ -20,6 +20,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - `RSS_WATCHER_SESSION_HOURS` sets how long an OIDC sign-in lasts
 - A notice with a Sign in button when the OIDC session ends while the page is open
 - A tooltip explaining how Keywords match while you type in a feed's Keywords box
+- The release workflow also publishes images to Docker Hub when `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets are set
 
 ### Changed
 - OIDC sessions last 4 hours by default (was 12)

@@ -196,7 +196,7 @@ Releases are cut from version tags. The `Release` workflow builds multi-arch ima
    ```bash
    git push --follow-tags
    ```
-3. The image is published to `ghcr.io/<owner>/rsswatcher` with the tags `1.2.3`, `1.2`, and `latest`.
+3. The image is published to `ghcr.io/<owner>/rsswatcher` with the tags `1.2.3`, `1.2`, and `latest`. If the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` are set, the same tags are also published to `<DOCKERHUB_USERNAME>/rsswatcher` on Docker Hub.
 
 Pre-release tags such as `v1.2.3-rc.1` (anything with a hyphen after the version) do not trigger the `Release` workflow, so no image or GitHub Release is made. Build a release candidate from source instead:
 
