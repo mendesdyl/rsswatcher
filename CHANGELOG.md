@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-21
+
 ### Added
 - Redesigned UI: sticky header with tab switcher, feed cards with Name, URL and Keywords on one level row, a floating save bar, toasts, and an Appearance menu
 - Dark mode that follows the operating system (or set Light/Dark manually)
@@ -17,6 +19,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Send a test notification from Settings
 - `RSS_WATCHER_SESSION_HOURS` sets how long an OIDC sign-in lasts
 - A notice with a Sign in button when the OIDC session ends while the page is open
+- A tooltip explaining how Keywords match while you type in a feed's Keywords box
 
 ### Changed
 - OIDC sessions last 4 hours by default (was 12)
@@ -53,5 +56,6 @@ First release of this fork, on top of upstream `ablomer/rsswatcher` at 883bd28.
 - A trailing slash on the ntfy server address no longer breaks publishing
 - `POST /api/config` validates its body
 
-[Unreleased]: https://github.com/mendesdyl/rsswatcher/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mendesdyl/rsswatcher/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/mendesdyl/rsswatcher/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/mendesdyl/rsswatcher/releases/tag/v0.1.0
