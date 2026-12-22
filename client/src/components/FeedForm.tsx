@@ -27,6 +27,10 @@ const defaultNotificationSettings: NotificationSettings = {
   includeOpenAction: true,
 };
 
+const keywordHelp = (
+  <>Keywords match item titles and content, ignoring case. <b>*</b> matches every item. A feed with no keywords never notifies.</>
+);
+
 type FormFeed = FeedConfig & { _id: string };
 
 function toFormFeeds(feeds: FeedConfig[]): FormFeed[] {
@@ -49,6 +53,7 @@ function fromFormFeeds(feeds: FormFeed[]): FeedConfig[] {
 export function FeedForm({ initialFeeds, onSubmit, defaultTopic = '', status = {}, onTestNotification }: FeedFormProps) {
   const [editingNotificationIndex, setEditingNotificationIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [keywordsFocusedId, setKeywordsFocusedId] = useState<string | null>(null);
 
   const form = useForm<{ feeds: FormFeed[] }>({
     initialValues: { feeds: toFormFeeds(initialFeeds) },
@@ -103,12 +108,10 @@ export function FeedForm({ initialFeeds, onSubmit, defaultTopic = '', status = {
         <Group justify="space-between" align="flex-end" mb="lg" wrap="nowrap">
           <div>
             <Title order={2} fz={26}>Feeds</Title>
-            <Text c="dimmed" size="sm" mt={4} maw={620}>
-              Keywords match item titles and content, ignoring case. <b>*</b> matches every item. A feed with no keywords never notifies.
-            </Text>
+            <Text c="dimmed" size="sm" mt={4}>{keywordHelp}</Text>
           </div>
           {feeds.length > 0 && (
-            <Button variant="default" leftSection={<IconPlus size={16} />} onClick={addFeed}>
+            <Button variant="default" leftSection={<IconPlus size={16} />} onClick={addFeed} style={{ flexShrink: 0 }}>
               Add feed
             </Button>
           )}
@@ -153,15 +156,21 @@ export function FeedForm({ initialFeeds, onSubmit, defaultTopic = '', status = {
                     />
                   </Grid.Col>
                   <Grid.Col span={{ base: 12, md: 4 }}>
-                    <TagsInput
-                      label="Keywords"
-                      placeholder={feed.keywords.length ? '' : 'Type, then Enter'}
-                      splitChars={[',', ';']}
-                      acceptValueOnBlur
-                      styles={{ inputField: { minWidth: 48, flex: 1 } }}
-                      value={feed.keywords}
-                      onChange={(value) => form.setFieldValue(`feeds.${index}.keywords`, value.map((v) => v.trim()).filter(Boolean))}
-                    />
+                    <Tooltip label={keywordHelp} opened={keywordsFocusedId === feed._id} position="top">
+                      <Box>
+                        <TagsInput
+                          label="Keywords"
+                          placeholder={feed.keywords.length ? '' : 'Type, then Enter'}
+                          splitChars={[',', ';']}
+                          acceptValueOnBlur
+                          styles={{ inputField: { minWidth: 48, flex: 1 } }}
+                          onFocus={() => setKeywordsFocusedId(feed._id)}
+                          onBlur={() => setKeywordsFocusedId(null)}
+                          value={feed.keywords}
+                          onChange={(value) => form.setFieldValue(`feeds.${index}.keywords`, value.map((v) => v.trim()).filter(Boolean))}
+                        />
+                      </Box>
+                    </Tooltip>
                   </Grid.Col>
                 </Grid>
 
