@@ -2,7 +2,10 @@ import crypto from 'crypto';
 
 export const SESSION_COOKIE = 'rsw_session';
 export const TXN_COOKIE = 'rsw_txn';
-export const SESSION_TTL_SECONDS = 12 * 60 * 60;
+export const ID_TOKEN_COOKIE = 'rsw_idt';
+export const DEFAULT_SESSION_HOURS = 4;
+/** Browsers silently drop cookies over 4096 bytes; leave room for the name and attributes. */
+export const MAX_COOKIE_VALUE = 3800;
 export const TXN_TTL_SECONDS = 10 * 60;
 
 export interface SessionPayload {
@@ -10,6 +13,12 @@ export interface SessionPayload {
   email?: string;
   name?: string;
   exp: number; // unix seconds
+}
+
+/** The ID token, kept only to send back as `id_token_hint` on logout. */
+export interface IdTokenPayload {
+  idToken: string;
+  exp: number;
 }
 
 export interface TxnPayload {
@@ -20,7 +29,7 @@ export interface TxnPayload {
   exp: number;
 }
 
-export function deriveKey(secret: string, purpose: 'session' | 'txn'): Buffer {
+export function deriveKey(secret: string, purpose: 'session' | 'txn' | 'idtoken'): Buffer {
   return Buffer.from(
     crypto.hkdfSync('sha256', secret, 'rss-watcher', `rss-watcher ${purpose} cookie v1`, 32)
   );

@@ -160,6 +160,7 @@ To require sign-in through an OpenID Connect provider instead of basic auth, set
 | `RSS_WATCHER_OIDC_CLIENT_ID` / `RSS_WATCHER_OIDC_CLIENT_SECRET` | Client credentials (`_FILE` variant supported for the secret) |
 | `RSS_WATCHER_OIDC_PUBLIC_URL` | Public URL of this app, e.g. `https://rss.example.com` |
 | `RSS_WATCHER_SESSION_SECRET` | At least 32 random characters (`_FILE` supported); encrypts session cookies |
+| `RSS_WATCHER_SESSION_HOURS` | How long a sign-in lasts, in hours. Default `4`, at most `720`; fractions such as `0.5` work |
 | `RSS_WATCHER_OIDC_SCOPES` | Default `openid profile email` |
 | `RSS_WATCHER_OIDC_GROUPS_CLAIM` | Default `groups` |
 | `RSS_WATCHER_OIDC_ALLOWED_GROUPS` | Comma-separated groups allowed in |
@@ -169,7 +170,11 @@ To require sign-in through an OpenID Connect provider instead of basic auth, set
 
 At least one allowlist (groups or emails) is required unless `RSS_WATCHER_OIDC_ALLOW_ANY=true`. The app refuses to start if OIDC is partially configured, the session secret is missing or short, or basic auth (`RSS_WATCHER_BASIC_AUTH_USER`) is also set.
 
-In Authentik, create an OAuth2/OpenID provider with the redirect URI `<PUBLIC_URL>/auth/callback`. The `groups` claim is included when the `profile` scope is selected in the provider's scope mappings. Sessions are encrypted cookies (no server-side store) that last 12 hours; logout is a POST to `/auth/logout`. Use HTTPS for the public URL so cookies are marked `Secure`. Only one Access Mode can be active: configuring both basic auth and OIDC is an error.
+In Authentik, create an OAuth2/OpenID provider with the redirect URI `<PUBLIC_URL>/auth/callback`. The `groups` claim is included when the `profile` scope is selected in the provider's scope mappings. Sessions are encrypted cookies (no server-side store) that last 4 hours from sign-in, however active you are; change this with `RSS_WATCHER_SESSION_HOURS`. Use HTTPS for the public URL so cookies are marked `Secure`. Only one Access Mode can be active: configuring both basic auth and OIDC is an error.
+
+**Signing out** clears this app's session, then sends the browser to the provider's end-session endpoint. To be returned to RSS Watcher afterwards, also register `<PUBLIC_URL>/auth/logged-out` as a post-logout redirect URI in Authentik (2026.5 and later). If other post-logout URIs are registered but not this one, Authentik shows an error page, though you are still signed out of RSS Watcher.
+
+Signing out of RSS Watcher, or its session expiring, does not necessarily end your Authentik session. While that is still active, signing in again may not ask for a password. To change that, adjust the provider's invalidation flow or the session duration in Authentik.
 
 ### Other notes
 

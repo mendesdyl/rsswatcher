@@ -15,11 +15,20 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - History records whether ntfy accepted each notification (`failed` items are shown)
 - `RSS_WATCHER_NTFY_SERVER_ADDRESS`, `RSS_WATCHER_DEFAULT_TOPIC` and `RSS_WATCHER_CHECK_INTERVAL_MINUTES` environment overrides
 - Send a test notification from Settings
+- `RSS_WATCHER_SESSION_HOURS` sets how long an OIDC sign-in lasts
+- A notice with a Sign in button when the OIDC session ends while the page is open
 
 ### Changed
+- OIDC sessions last 4 hours by default (was 12)
 - Settings set by environment variables are disabled in the UI and marked Environment
 - The test notification endpoint returns an error when ntfy rejects the message
 - The client build now type-checks
+
+### Fixed
+- Sign out did nothing: invisible toast containers covered the menu, and much of the page, and took the clicks
+- OIDC logout sends `id_token_hint`, which Authentik 2026.5+ requires to return to the app
+- Sign out no longer waits up to 30 seconds when the identity provider is unreachable
+- Unknown `/auth/*` paths no longer serve the UI shell without signing in
 
 ## [0.1.0] - 2026-12-20
 

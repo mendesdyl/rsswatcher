@@ -3,14 +3,17 @@ import express from 'express';
 import type { OidcConfig } from './config.js';
 import { isAllowed } from './allowlist.js';
 import {
-  SESSION_COOKIE, TXN_COOKIE, SESSION_TTL_SECONDS, TXN_TTL_SECONDS,
+  SESSION_COOKIE, TXN_COOKIE, ID_TOKEN_COOKIE, TXN_TTL_SECONDS, MAX_COOKIE_VALUE,
   deriveKey, seal, open, parseCookies, serializeCookie, sanitizeReturnTo,
-  type SessionPayload, type TxnPayload,
+  type SessionPayload, type TxnPayload, type IdTokenPayload,
 } from './session.js';
 import {
   type OidcProvider, createOpenIdProvider, redirectUri,
   randomPKCECodeVerifier, calculatePKCECodeChallenge, randomState, randomNonce,
 } from './provider.js';
+
+/** Signing out must work even if the provider is unreachable, so don't wait long for it. */
+const LOGOUT_PROVIDER_TIMEOUT_MS = 3000;
 
 const PAGE_STYLE = 'font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem';
 
@@ -26,15 +29,31 @@ export interface OidcAuth {
 export function createOidcAuth(cfg: OidcConfig, provider: OidcProvider = createOpenIdProvider(cfg)): OidcAuth {
   const sessionKey = deriveKey(cfg.sessionSecret, 'session');
   const txnKey = deriveKey(cfg.sessionSecret, 'txn');
+  const idTokenKey = deriveKey(cfg.sessionSecret, 'idtoken');
   const now = () => Math.floor(Date.now() / 1000);
 
   const clearSession = () =>
     serializeCookie(SESSION_COOKIE, '', { maxAge: 0, secure: cfg.secureCookies });
   const clearTxn = () =>
     serializeCookie(TXN_COOKIE, '', { maxAge: 0, secure: cfg.secureCookies, path: '/auth' });
+  const clearIdToken = () =>
+    serializeCookie(ID_TOKEN_COOKIE, '', { maxAge: 0, secure: cfg.secureCookies, path: '/auth' });
 
-  const getSession = (req: Request) =>
-    open<SessionPayload>(parseCookies(req.headers.cookie)[SESSION_COOKIE], sessionKey);
+  /** Logout still works without the token, so one too big for a cookie is dropped, not an error. */
+  const idTokenCookie = (idToken: string | undefined, exp: number) => {
+    const payload: IdTokenPayload | undefined = idToken ? { idToken, exp } : undefined;
+    const sealed = payload && seal(payload, idTokenKey);
+    if (!sealed || sealed.length > MAX_COOKIE_VALUE) return clearIdToken();
+    return serializeCookie(ID_TOKEN_COOKIE, sealed, {
+      maxAge: cfg.sessionTtlSeconds, secure: cfg.secureCookies, path: '/auth',
+    });
+  };
+
+  const getSession = (req: Request) => {
+    const s = open<SessionPayload>(parseCookies(req.headers.cookie)[SESSION_COOKIE], sessionKey);
+    // Issued under a longer RSS_WATCHER_SESSION_HOURS: shortening it applies at once.
+    return s && s.exp <= now() + cfg.sessionTtlSeconds ? s : null;
+  };
 
   const router = express.Router();
 
@@ -78,12 +97,12 @@ export function createOidcAuth(cfg: OidcConfig, provider: OidcProvider = createO
       for (const [k, v] of Object.entries(req.query)) {
         if (typeof v === 'string') callbackUrl.searchParams.set(k, v);
       }
-      const claims = await provider.exchange(callbackUrl, {
+      const { claims, idToken } = await provider.exchange(callbackUrl, {
         state: txn.state, nonce: txn.nonce, codeVerifier: txn.codeVerifier,
       });
 
       if (!claims.sub || !isAllowed(claims, cfg)) {
-        res.setHeader('Set-Cookie', [clearTxn(), clearSession()]);
+        res.setHeader('Set-Cookie', [clearTxn(), clearSession(), clearIdToken()]);
         res.status(403).type('html').send(
           page('Access denied', '<p>Your account is not permitted to use this application.</p>')
         );
@@ -94,13 +113,14 @@ export function createOidcAuth(cfg: OidcConfig, provider: OidcProvider = createO
         sub: claims.sub,
         email: typeof claims.email === 'string' ? claims.email : undefined,
         name: typeof claims.name === 'string' ? claims.name : undefined,
-        exp: now() + SESSION_TTL_SECONDS,
+        exp: now() + cfg.sessionTtlSeconds,
       };
       res.setHeader('Set-Cookie', [
         clearTxn(),
         serializeCookie(SESSION_COOKIE, seal(session, sessionKey), {
-          maxAge: SESSION_TTL_SECONDS, secure: cfg.secureCookies,
+          maxAge: cfg.sessionTtlSeconds, secure: cfg.secureCookies,
         }),
+        idTokenCookie(idToken, session.exp),
       ]);
       res.redirect(302, sanitizeReturnTo(txn.returnTo));
     } catch (err) {
@@ -112,14 +132,21 @@ export function createOidcAuth(cfg: OidcConfig, provider: OidcProvider = createO
     }
   });
 
-  router.post('/auth/logout', async (_req, res) => {
+  router.post('/auth/logout', async (req, res) => {
+    const idToken = open<IdTokenPayload>(parseCookies(req.headers.cookie)[ID_TOKEN_COOKIE], idTokenKey)?.idToken;
     let target = '/auth/logged-out';
+    let timer: NodeJS.Timeout | undefined;
     try {
-      target = (await provider.endSessionUrl()) ?? target;
-    } catch {
-      // fall back to local logout page
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('identity provider timed out')), LOGOUT_PROVIDER_TIMEOUT_MS);
+      });
+      target = (await Promise.race([provider.endSessionUrl(idToken), timeout])) ?? target;
+    } catch (err) {
+      console.warn('OIDC provider logout skipped:', err instanceof Error ? err.message : 'unknown error');
+    } finally {
+      clearTimeout(timer);
     }
-    res.setHeader('Set-Cookie', clearSession());
+    res.setHeader('Set-Cookie', [clearSession(), clearIdToken()]);
     res.redirect(303, target);
   });
 
@@ -137,7 +164,7 @@ export function createOidcAuth(cfg: OidcConfig, provider: OidcProvider = createO
   });
 
   const middleware = (req: Request, res: Response, next: NextFunction) => {
-    if (req.path.startsWith('/auth/')) return next();
+    // Real /auth/* routes were handled by the router; anything else there needs a session too.
     if (getSession(req)) return next();
     if (req.path.startsWith('/api/') || req.path === '/api') {
       res.status(401).json({ error: 'Authentication required' });

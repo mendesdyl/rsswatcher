@@ -1,4 +1,5 @@
 import { readEnvSecret } from '../env.js';
+import { DEFAULT_SESSION_HOURS } from './session.js';
 
 export class AuthConfigError extends Error {}
 
@@ -13,6 +14,7 @@ export interface OidcConfig {
   allowedEmails: string[]; // lowercased
   allowAny: boolean;
   sessionSecret: string;
+  sessionTtlSeconds: number;
   secureCookies: boolean;
 }
 
@@ -43,6 +45,19 @@ function parseTrustProxy(value: string | undefined): AuthConfig['trustProxy'] {
   if (value === 'false') return false;
   if (/^\d+$/.test(value)) return parseInt(value, 10);
   return value;
+}
+
+const MAX_SESSION_HOURS = 720; // 30 days
+
+function parseSessionTtl(value: string | undefined): number {
+  const hours = value?.trim() ? Number(value) : DEFAULT_SESSION_HOURS;
+  const seconds = Math.round(hours * 3600);
+  if (!(seconds >= 60 && hours <= MAX_SESSION_HOURS)) {
+    throw new AuthConfigError(
+      `RSS_WATCHER_SESSION_HOURS must be a number of hours between one minute (0.02) and ${MAX_SESSION_HOURS}`
+    );
+  }
+  return seconds;
 }
 
 const BASIC_VARS = [
@@ -129,6 +144,7 @@ export function resolveAuthConfig(env: Env = process.env): AuthConfig {
       allowedEmails,
       allowAny,
       sessionSecret,
+      sessionTtlSeconds: parseSessionTtl(env.RSS_WATCHER_SESSION_HOURS),
       secureCookies: publicUrl.protocol === 'https:',
     },
   };

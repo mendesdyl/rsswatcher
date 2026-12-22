@@ -145,11 +145,16 @@ body {
   .rw-row > .rw-col-outcome { grid-area: outcome; }
 }
 
-/* Toasts sit under the sticky header, clear of the floating save bar. */
-.rw-toasts { top: 76px !important; }
+/* Toasts sit under the sticky header, clear of the floating save bar.
+   Mantine keeps a fixed container mounted for all six positions, so:
+   - offset only the top ones (a bottom one given `top` stretches to full height);
+   - never let a container take clicks, only the toasts inside it. */
+.rw-toasts { pointer-events: none; }
+.rw-toasts .mantine-Notification-root { pointer-events: auto; }
+.rw-toasts[data-position^='top'] { top: 76px !important; }
 
 /* On narrow screens the header has a second row (the tabs). */
 @media (max-width: 47.99em) {
   .rw-day { top: 112px; }
-  .rw-toasts { top: 120px !important; }
+  .rw-toasts[data-position^='top'] { top: 120px !important; }
 }

@@ -13,8 +13,9 @@ export interface OidcProvider {
   exchange(
     callbackUrl: URL,
     checks: { state: string; nonce: string; codeVerifier: string }
-  ): Promise<Claims>;
-  endSessionUrl(): Promise<string | undefined>;
+  ): Promise<{ claims: Claims; idToken?: string }>;
+  /** Where to end the provider's session, or undefined if it has no such endpoint. */
+  endSessionUrl(idToken?: string): Promise<string | undefined>;
 }
 
 export function redirectUri(cfg: OidcConfig): string {
@@ -59,14 +60,19 @@ export function createOpenIdProvider(cfg: OidcConfig): OidcProvider {
       });
       const claims = tokens.claims();
       if (!claims) throw new Error('No ID token claims returned');
-      return claims as Claims;
+      return { claims: claims as Claims, idToken: tokens.id_token };
     },
-    async endSessionUrl() {
+    async endSessionUrl(idToken) {
       const config = await getConfig();
       if (!config.serverMetadata().end_session_endpoint) return undefined;
+      // Authentik 2026.5+ rejects post_logout_redirect_uri without id_token_hint, so without
+      // a token, leave the user on the provider's own logout page instead of an error.
       return client.buildEndSessionUrl(config, {
-        post_logout_redirect_uri: `${cfg.publicUrl}/auth/logged-out`,
         client_id: cfg.clientId,
+        ...(idToken && {
+          id_token_hint: idToken,
+          post_logout_redirect_uri: `${cfg.publicUrl}/auth/logged-out`,
+        }),
       }).href;
     },
   };

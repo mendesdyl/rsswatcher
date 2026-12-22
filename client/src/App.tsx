@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActionIcon, Avatar, Box, Button, Center, Container, Group, Loader, Menu, Tabs, Text,
+  ActionIcon, Alert, Avatar, Box, Button, Center, Container, Group, Loader, Menu, Tabs, Text,
   useMantineColorScheme,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
@@ -70,6 +70,7 @@ export default function App() {
   const [historyFeed, setHistoryFeed] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<{ name?: string; email?: string } | null>(null);
   const [oidcMode, setOidcMode] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
   const logoutForm = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -109,6 +110,7 @@ export default function App() {
   const fetchStatus = useCallback(async () => {
     try {
       const response = await fetch('/api/status');
+      setSessionEnded(response.status === 401);
       if (response.ok) setStatus(await response.json());
     } catch (error) {
       console.error('Failed to fetch status:', error);
@@ -249,6 +251,15 @@ export default function App() {
       <form ref={logoutForm} method="POST" action="/auth/logout" hidden />
 
       <Container size="lg" py="xl">
+        {/* Not an automatic redirect: that would discard unsaved edits. */}
+        {oidcMode && sessionEnded && (
+          <Alert color="yellow" mb="lg" title="Your session has ended">
+            <Group justify="space-between" gap="md">
+              <Text size="sm">Sign in again to continue. Unsaved changes on this page will be lost.</Text>
+              <Button component="a" href="/auth/login" size="xs">Sign in</Button>
+            </Group>
+          </Alert>
+        )}
         {!loaded ? (
           <Center h={240}><Loader size="sm" /></Center>
         ) : (
